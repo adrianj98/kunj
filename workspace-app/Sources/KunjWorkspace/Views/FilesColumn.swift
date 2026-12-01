@@ -275,7 +275,13 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             guard gen == generation else { return }
             self.changes = changes
             changedFolders = foldersWithChanges(changes)
-            expanded[env.id] = open.filter { listed[$0] != nil }
+            // forget an open folder only when its parent was listed without it: a failed listing
+            // (a transient `kunj ct exec` error) keeps it, and folders opened meanwhile are kept
+            for path in open where listed[path] == nil {
+                let parent = (path as NSString).deletingLastPathComponent
+                let siblings = parent.isEmpty ? root : listed[parent]
+                if let siblings, !siblings.contains(where: { $0.path == path }) { expanded[env.id]?.remove(path) }
+            }
             let previous = listedId == env.id ? itemsByPath : [:]
             var byPath: [String: FileItem] = [:]
             func build(_ entries: [DirectoryEntry]) -> [FileItem] {
@@ -303,7 +309,8 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     }
 
     /// A folder was opened before it was listed: list it, then open the folders under it that were
-    /// open before.
+    /// open before. On a failure it closes again unlisted (still remembered as open), so opening it
+    /// or the next reload tries again.
     private func loadChildren(_ item: FileItem) {
         guard item.children == nil, !item.loading, let env = environment, let source, listedId == env.id else { return }
         item.loading = true
@@ -312,7 +319,13 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             let entries = try? await source.entries(env: env, directory: item.entry.path)
             guard let self, gen == self.generation, self.itemsByPath[item.entry.path] === item else { return }
             item.loading = false
-            let children = (entries ?? []).map(FileItem.init)
+            guard let entries else {
+                self.restoring = true
+                self.outline.collapseItem(item)
+                self.restoring = false
+                return
+            }
+            let children = entries.map(FileItem.init)
             for child in children { self.itemsByPath[child.entry.path] = child }
             item.children = children
             self.restoring = true

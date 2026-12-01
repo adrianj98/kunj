@@ -13,6 +13,9 @@ file browser; git belongs to the Changes column.
 - `FilesColumn` lists a folder when it is opened; a reload re-lists the root and open folders,
   keeping items by path so folders stay open. No file limit, no faint "ignored" styling.
 - Removed `buildFileTree`/`FileNode`; `FileLister` stays for terminal links and the watcher.
+- Review fix: a failed folder listing no longer shows an empty folder (it closes and retries on the
+  next open), and a reload no longer overwrites the open folders: one is forgotten only when its
+  parent was listed without it.
 
 ## 2026-11-24 — Resource review, part 2 (items 1–15)
 
