@@ -1,67 +1,9 @@
 import Foundation
 
-/// One entry of the Files column: a folder (with its children) or a file, `path` relative to the
-/// environment's root. `ignored`: git ignores it (an ignored folder is listed without children).
-public struct FileNode: Equatable, Sendable {
-    public var name: String
-    public var path: String
-    public var isDirectory: Bool
-    public var children: [FileNode]
-    public var ignored: Bool
-
-    public init(name: String, path: String, isDirectory: Bool, children: [FileNode] = [], ignored: Bool = false) {
-        self.name = name
-        self.path = path
-        self.isDirectory = isDirectory
-        self.children = children
-        self.ignored = ignored
-    }
-}
-
-/// The tree of relative file paths: folders first, then by name ignoring case, at every level.
-/// `directories` are folders listed without their contents (ignored ones); paths in `ignored` are
-/// marked.
-public func buildFileTree(_ paths: [String], directories: [String] = [], ignored: Set<String> = []) -> [FileNode] {
-    final class Dir {
-        var dirs: [String: Dir] = [:]
-        var files: [String] = []
-    }
-    let root = Dir()
-    for path in directories {
-        var dir = root
-        for part in path.split(separator: "/").map(String.init) {
-            if let next = dir.dirs[part] { dir = next } else { let next = Dir(); dir.dirs[part] = next; dir = next }
-        }
-    }
-    for path in paths {
-        let parts = path.split(separator: "/").map(String.init)
-        guard let file = parts.last else { continue }
-        var dir = root
-        for part in parts.dropLast() {
-            if let next = dir.dirs[part] { dir = next } else { let next = Dir(); dir.dirs[part] = next; dir = next }
-        }
-        dir.files.append(file)
-    }
-    func byName(_ a: String, _ b: String) -> Bool {
-        let c = a.caseInsensitiveCompare(b)
-        return c == .orderedSame ? a < b : c == .orderedAscending
-    }
-    func nodes(_ dir: Dir, prefix: String) -> [FileNode] {
-        let folders = dir.dirs.keys.sorted(by: byName).map { name in
-            FileNode(name: name, path: prefix + name, isDirectory: true,
-                     children: nodes(dir.dirs[name]!, prefix: prefix + name + "/"), ignored: ignored.contains(prefix + name))
-        }
-        let files = dir.files.sorted(by: byName).map {
-            FileNode(name: $0, path: prefix + $0, isDirectory: false, ignored: ignored.contains(prefix + $0))
-        }
-        return folders + files
-    }
-    return nodes(root, prefix: "")
-}
-
-/// The files of an environment: tracked, untracked and ignored ones (`.env`). Ignored folders
-/// (`node_modules`, build output) are listed as one entry without their contents, the way
-/// `git status --ignored=matching` reports them. One `git ls-files` and one `git status` in the
+/// The files of an environment as git sees them, for resolving file names in terminal links and the
+/// worktree watcher's filter (the Files column lists the disk itself, `DirectoryLister`): tracked,
+/// untracked and ignored ones (`.env`). Ignored folders (`node_modules`, build output) are listed as
+/// one entry without their contents, the way `git status --ignored=matching` reports them. One `git ls-files` and one `git status` in the
 /// worktree, or through `kunj ct exec` in a running container (read-only, `GIT_OPTIONAL_LOCKS=0`).
 public struct FileLister: Sendable {
     public struct Listing: Equatable, Sendable {

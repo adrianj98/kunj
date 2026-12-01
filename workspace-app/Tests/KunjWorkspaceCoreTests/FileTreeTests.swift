@@ -29,26 +29,6 @@ private func git(_ args: [String], in dir: URL) throws {
 }
 
 @Suite struct FileTreeTests {
-    @Test func treeHasFoldersFirstThenNamesIgnoringCase() {
-        let tree = buildFileTree(["src/b.ts", "README.md", "src/a/x.ts", "a.txt", "src/Z.ts"])
-        #expect(tree.map(\.name) == ["src", "a.txt", "README.md"])
-        let src = tree[0]
-        #expect(src.isDirectory && src.path == "src")
-        #expect(src.children.map(\.name) == ["a", "b.ts", "Z.ts"])
-        #expect(src.children[0].children.map(\.path) == ["src/a/x.ts"])
-        #expect(!tree[1].isDirectory && tree[1].children.isEmpty)
-    }
-
-    @Test func ignoredFoldersAreListedWithoutContentsAndMarked() {
-        let tree = buildFileTree([".env", "src/a.ts"], directories: ["node_modules", "src/dist"],
-                                 ignored: [".env", "node_modules", "src/dist"])
-        #expect(tree.map(\.name) == ["node_modules", "src", ".env"])
-        #expect(tree[0].ignored && tree[0].isDirectory && tree[0].children.isEmpty)
-        #expect(tree[1].children.map(\.path) == ["src/dist", "src/a.ts"])
-        #expect(tree[1].children[0].ignored && !tree[1].ignored && !tree[1].children[1].ignored)
-        #expect(tree[2].ignored)
-    }
-
     @Test func ignoredEntriesAreParsedFromStatus() {
         let out = "?? new.txt\u{0}R  b.txt\u{0}!! not-a-path\u{0}!! .env\u{0}!! node_modules/\u{0}"
         #expect(parseIgnored(Data(out.utf8)) == [".env", "node_modules/"])

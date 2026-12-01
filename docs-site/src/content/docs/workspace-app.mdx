@@ -103,8 +103,9 @@ is slow to start, the window shows a spinner with "Loading sessions…" and the 
   included), uncommitted changes only, or the last commit. It follows the branch as it changes.
   The × at the right of its bar closes it.
 - **Files** (hidden until you open it with the **Files** pill or ⌘⇧E), at the window's right
-  edge: the branch's files as a tree, without the ones git ignores. Double-click a file to edit it
-  in a tab. In a container it lists `/workspace`, so the container must be running. The × at the
+  edge: everything in the worktree's folder as a tree, whether git tracks it or not: hidden files,
+  `.env`, `node_modules`, build output and nested repositories too. A folder is read when you open
+  it. Double-click a file to edit it in a tab. In a container it lists `/workspace`, so the container must be running. The × at the
   right of its bar closes it. Its **Search** mode (⌘⇧F) searches the files of the selected
   worktree or container with [`kunj search`](../worktrees/search/), uncommitted work included: type
   at least two characters, or press Return. **Aa** matches case, **W** whole words, **.\*** reads

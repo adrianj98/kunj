@@ -135,20 +135,22 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   (vs origin/<base>, default: everything since the fork point, working tree included; Uncommitted;
   Last commit); a file list (A/M/D letter, name, ± counts); Monaco's diff editor for the selected file.
   An × at the right of its bar closes it (the same toggle).
-- **Files column (right edge, hidden by default):** a file explorer of the selected environment
-  (`git ls-files` tracked + untracked, plus the ignored entries of `git status --ignored=matching`
-  in `faint`, so `.env` shows while `node_modules` is one folder without its contents; through
-  `kunj ct exec` in a running container), folders first, opened with a `Files` pill after `Changes` in the tab bar or View > Show
+- **Files column (right edge, hidden by default):** a file explorer of the selected environment's
+  folder as it is on disk, git or not: hidden files, ignored folders (`node_modules`), nested
+  repositories and empty folders included (`DirectoryLister`: `FileManager` in a worktree, one
+  `sh` loop through `kunj ct exec` in a running container, paths that leave the root refused).
+  A folder is listed one level at a time when it is opened, and on a reload the root and every
+  open folder are listed again (concurrently); there is no file limit. Folders first, opened with a `Files` pill after `Changes` in the tab bar or View > Show
   Files ⌘⇧E, 260 px wide at the window's right edge (the terminal and Changes columns keep 11:9 of
   the rest). A double-click (or Return) on a file opens an editor tab. Open folders are kept per
   environment for the session; it reloads 1 s after a `git` event of its repository or a file event
   in the selected worktree; files the branch changed against its base (committed, modified or
   untracked: the Changes column's `vs base`, one `diff --name-status` + `ls-files --others`,
   `DiffService.changedPaths`) are drawn in `green` (added) or `amber` with their letter at the right,
-  and a folder holding one in `amber` with a dot (`foldersWithChanges`); over 50,000
-  files only the first 50,000 are listed. One app-wide setting (`showFiles`), remembered; closed it
-  lists nothing. An × at the right of its bar closes it. `FileLister`/`buildFileTree` in Core,
-  `FilesColumn` in the app.
+  and a folder holding one in `amber` with a dot (`foldersWithChanges`). The column
+  does not watch ignored folders (see below), so an open `node_modules` refreshes on the next reload. One app-wide setting (`showFiles`), remembered; closed it
+  lists nothing. An × at the right of its bar closes it. `DirectoryLister` in Core,
+  `FilesColumn` in the app (`FileLister`, git's view, is left for terminal links and the watcher).
 - **Worktree file watch:** `kunj events` cannot see an edit inside a worktree (only its 10 s status
   poll, untracked files every minute), so the app watches the selected host worktree with one
   FSEvents stream (`WorktreeWatcher`, 0.3 s latency) and sends the Changes and Files columns the

@@ -2,6 +2,18 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-01 — Files column browses the disk, not git
+
+Why: folders git reports as one entry could not be browsed: ignored folders (`node_modules`,
+`dist`) had no contents and no arrow, nested repositories showed as files, empty folders were
+missing, and past 50,000 files the alphabetically last folders vanished. The Files column is a
+file browser; git belongs to the Changes column.
+- New `DirectoryLister` (Core): one folder's entries from `FileManager` in a worktree, or one `sh`
+  loop through `kunj ct exec` in a container; paths leaving the root refused.
+- `FilesColumn` lists a folder when it is opened; a reload re-lists the root and open folders,
+  keeping items by path so folders stay open. No file limit, no faint "ignored" styling.
+- Removed `buildFileTree`/`FileNode`; `FileLister` stays for terminal links and the watcher.
+
 ## 2026-11-24 — Resource review, part 2 (items 1–15)
 
 Why: a second review found idle work and waste: two `kunj events` re-scanning untracked files in

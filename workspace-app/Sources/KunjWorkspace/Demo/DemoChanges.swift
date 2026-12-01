@@ -78,11 +78,17 @@ final class DemoChanges: ChangesSource {
 
 /// The Files column's listing for `--demo --files`: the demo's changed files and a few around them.
 final class DemoFiles: FilesSource {
-    func files(env: Environment) async throws -> FileLister.Listing {
+    func entries(env: Environment, directory: String) async throws -> [DirectoryEntry] {
         let around = [".gitignore", "README.md", "package.json", "packages/insights/package.json",
                       "packages/insights/src/index.ts", "packages/insights/tsconfig.json"]
-        let paths = Set(DemoChanges.files.map(\.path) + around).sorted()
-        return FileLister.Listing(paths: paths, truncated: false)
+        let prefix = directory.isEmpty ? "" : directory + "/"
+        var entries: [String: DirectoryEntry] = [:]
+        for path in Set(DemoChanges.files.map(\.path) + around) where path.hasPrefix(prefix) {
+            let rest = path.dropFirst(prefix.count).split(separator: "/")
+            guard let name = rest.first.map(String.init) else { continue }
+            entries[name] = DirectoryEntry(name: name, path: prefix + name, isDirectory: rest.count > 1)
+        }
+        return entries.values.sorted(by: entryOrder)
     }
 
     func changes(env: Environment) async throws -> [String: FileStatus] {

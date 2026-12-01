@@ -1,9 +1,10 @@
 import AppKit
 import KunjWorkspaceCore
 
-/// Where the Files column's listing comes from: `FileLister` in the app, `DemoFiles` for `--demo`.
+/// Where the Files column's listing comes from: `DirectoryLister` in the app, `DemoFiles` for `--demo`.
 protocol FilesSource: AnyObject {
-    func files(env: Environment) async throws -> FileLister.Listing
+    /// The entries of one folder ("" for the root), folders first
+    func entries(env: Environment, directory: String) async throws -> [DirectoryEntry]
     /// The branch's changed files against its base (working tree included), for the tree's colours
     func changes(env: Environment) async throws -> [String: FileStatus]
     /// The ignored folders, for the worktree watcher's filter; nil when git failed (asked again on the watcher's next `watch` of it, a `.gitignore` change or a new folder)
@@ -11,38 +12,35 @@ protocol FilesSource: AnyObject {
 }
 
 final class FileListerSource: FilesSource {
+    let directories: DirectoryLister
     let lister: FileLister
     let diff: DiffService
-    init(cli: KunjCLI) { lister = FileLister(cli: cli); diff = DiffService(cli: cli) }
-    func files(env: Environment) async throws -> FileLister.Listing { try await lister.list(env: env) }
+    init(cli: KunjCLI) {
+        directories = DirectoryLister(cli: cli); lister = FileLister(cli: cli); diff = DiffService(cli: cli)
+    }
+    func entries(env: Environment, directory: String) async throws -> [DirectoryEntry] {
+        try await directories.list(env: env, directory: directory)
+    }
     func changes(env: Environment) async throws -> [String: FileStatus] { try await diff.changedPaths(env: env) }
     func ignoredDirectories(env: Environment) async -> [String]? { try? await lister.ignoredDirectories(env: env) }
 }
 
-/// A node of the outline view (it needs objects, and the same object for the same item across
-/// `reloadData`, so folders keep their open state).
-/// Items built off the main thread and handed over once, untouched until then.
-private struct FileItemTree: @unchecked Sendable {
-    let items: [FileItem]
-    init(_ items: [FileItem]) { self.items = items }
-}
-
+/// A node of the outline view (it needs objects, and the same object for the same path across
+/// `reloadData`, so folders keep their open state). A folder's `children` are nil until it is listed.
 private final class FileItem: NSObject {
-    let node: FileNode
-    let children: [FileItem]
-    init(_ node: FileNode) {
-        self.node = node
-        children = node.children.map(FileItem.init)
-    }
+    let entry: DirectoryEntry
+    var children: [FileItem]?
+    var loading = false
+    init(_ entry: DirectoryEntry) { self.entry = entry }
 }
 
 /// The file explorer at the window's right edge (opened with the tab bar's Files pill or View >
 /// Show Files ⌘⇧E; closed by default): the Files bar (40 px like the Changes bar: the `Files` and
-/// `Search` modes, the count in mono 11 `faint`, a `border` hairline under it) over the environment's
-/// files as a tree (tracked, untracked and ignored, see `FileLister`; folders first; ignored ones in
-/// `faint`, an ignored folder without its contents). A
+/// `Search` modes, a `border` hairline under it) over the environment's folder as it is on disk,
+/// git or not (`DirectoryLister`: hidden files, ignored folders, nested repositories and empty
+/// folders included; folders first). A folder is listed when it is opened. A
 /// double-click (or Return) on a file opens it in an editor tab; on a folder opens or closes it.
-/// Open folders are kept per environment. A file the branch changed against its base (committed,
+/// Open folders are kept per environment and listed again on every reload. A file the branch changed against its base (committed,
 /// modified or untracked, as the Changes column's `vs base`) is drawn in `green` (added) or `amber`
 /// (modified, renamed) with its status letter at the right, and a folder holding one in `amber`
 /// with a dot. It reloads when the environment changes and 1 s after a `git` event of its
@@ -81,12 +79,13 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     private let barLine = FillView(.clear)
     private let filesTab = HeaderTextButton("Files")
     private let searchTab = HeaderTextButton("Search")
-    private let count = makeLabel("", font: Theme.mono(DesignTokens.TypeScale.caption), color: .clear)
     private let message = makeLabel("", font: Theme.sans(DesignTokens.TypeScale.small), color: .clear)
     private let outline = NSOutlineView()
     private let scroll = NSScrollView()
 
     private var items: [FileItem] = []
+    /// Every listed item by path, to keep the same object across reloads
+    private var itemsByPath: [String: FileItem] = [:]
     /// The branch's changes (path → status) and the folders that hold one, from the last listing
     private var changes: [String: FileStatus] = [:]
     private var changedFolders: Set<String> = []
@@ -105,7 +104,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         translatesAutoresizingMaskIntoConstraints = false
         buildOutline()
         for v in [bar, barLine, scroll, message, searchPanel] as [NSView] { addSubview(v) }
-        for v in [filesTab, searchTab, count, closeButton] as [NSView] { bar.addSubview(v) }
+        for v in [filesTab, searchTab, closeButton] as [NSView] { bar.addSubview(v) }
         filesTab.toolTip = "Files (⌘⇧E)"
         searchTab.toolTip = "Search in files (⌘⇧F)"
         filesTab.onPress = { [weak self] in self?.setMode(.files) }
@@ -113,8 +112,6 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         searchPanel.isHidden = true
         closeButton.toolTip = "Close the Files column (⌘⇧E)"
         closeButton.onPress = { [weak self] in self?.onClose() }
-        count.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        count.lineBreakMode = .byTruncatingTail
         message.alignment = .center
         message.lineBreakMode = .byWordWrapping
         message.maximumNumberOfLines = 4
@@ -127,9 +124,6 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             filesTab.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             searchTab.leadingAnchor.constraint(equalTo: filesTab.trailingAnchor, constant: 2),
             searchTab.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            count.leadingAnchor.constraint(equalTo: searchTab.trailingAnchor, constant: 8),
-            count.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            count.trailingAnchor.constraint(lessThanOrEqualTo: closeButton.leadingAnchor, constant: -8),
             closeButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor, constant: -10),
             closeButton.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
             barLine.topAnchor.constraint(equalTo: bar.bottomAnchor),
@@ -166,7 +160,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         filesTab.isOn = mode == .files
         searchTab.isOn = mode == .search
         searchPanel.isHidden = mode != .search
-        for v in [scroll, message, count] as [NSView] { v.isHidden = mode != .files }
+        for v in [scroll, message] as [NSView] { v.isHidden = mode != .files }
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -260,27 +254,43 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         reloader.request()
     }
 
+    /// Lists the root and every open folder again (concurrently), reusing the items of paths still
+    /// there so open folders stay open; an open folder that is gone is forgotten.
     private func loadFiles() async {
         guard isActive, mode == .files, let env = environment, let source else { return }
         let gen = generation
+        let open = expanded[env.id] ?? []
         do {
             // the colours are extra: without a base or on a failure the tree is still listed
             async let changed: [String: FileStatus]? = try? await source.changes(env: env)
-            let listing = try await source.files(env: env)
+            async let folders: [String: [DirectoryEntry]] = withTaskGroup(of: (String, [DirectoryEntry]?).self) { group in
+                for path in open { group.addTask { (path, try? await source.entries(env: env, directory: path)) } }
+                var out: [String: [DirectoryEntry]] = [:]
+                for await (path, entries) in group { if let entries { out[path] = entries } }
+                return out
+            }
+            let root = try await source.entries(env: env, directory: "")
             let changes = await changed ?? [:]
+            let listed = await folders
             guard gen == generation else { return }
             self.changes = changes
             changedFolders = foldersWithChanges(changes)
-            // the tree of a large worktree takes tens of milliseconds: built off the main thread
-            let tree = await Task.detached(priority: .userInitiated) {
-                FileItemTree(buildFileTree(listing.paths, directories: listing.ignoredDirectories,
-                                       ignored: listing.ignored).map(FileItem.init))
-            }.value
-            guard gen == generation else { return }
-            message.stringValue = listing.paths.isEmpty ? "No files" : ""
-            setItems(tree.items, listed: env.id)
-            count.stringValue = listing.truncated
-                ? "first \(listing.paths.count.formatted())" : listing.paths.count.formatted()
+            expanded[env.id] = open.filter { listed[$0] != nil }
+            let previous = listedId == env.id ? itemsByPath : [:]
+            var byPath: [String: FileItem] = [:]
+            func build(_ entries: [DirectoryEntry]) -> [FileItem] {
+                entries.map { entry in
+                    let item = previous[entry.path].flatMap { $0.entry == entry ? $0 : nil } ?? FileItem(entry)
+                    item.children = entry.isDirectory ? listed[entry.path].map(build) : nil
+                    item.loading = false
+                    byPath[entry.path] = item
+                    return item
+                }
+            }
+            let items = build(root)
+            itemsByPath = byPath
+            message.stringValue = root.isEmpty ? "Empty folder" : ""
+            setItems(items, listed: env.id)
         } catch {
             guard gen == generation else { return }
             setItems([], listed: nil)
@@ -292,10 +302,30 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         }
     }
 
+    /// A folder was opened before it was listed: list it, then open the folders under it that were
+    /// open before.
+    private func loadChildren(_ item: FileItem) {
+        guard item.children == nil, !item.loading, let env = environment, let source, listedId == env.id else { return }
+        item.loading = true
+        let gen = generation
+        Task { @MainActor [weak self] in
+            let entries = try? await source.entries(env: env, directory: item.entry.path)
+            guard let self, gen == self.generation, self.itemsByPath[item.entry.path] === item else { return }
+            item.loading = false
+            let children = (entries ?? []).map(FileItem.init)
+            for child in children { self.itemsByPath[child.entry.path] = child }
+            item.children = children
+            self.restoring = true
+            self.outline.reloadItem(item, reloadChildren: true)
+            if let open = self.expanded[env.id] { self.expandSaved(children, open) }
+            self.restoring = false
+        }
+    }
+
     private func setItems(_ items: [FileItem], listed id: String?) {
         self.items = items
         listedId = id
-        if id == nil { count.stringValue = "" }
+        if id == nil { itemsByPath = [:] }
         restoring = true
         outline.reloadData()
         if let id, let open = expanded[id] { expandSaved(items, open) }
@@ -303,19 +333,19 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     }
 
     private func expandSaved(_ items: [FileItem], _ open: Set<String>) {
-        for item in items where item.node.isDirectory && open.contains(item.node.path) {
+        for item in items where item.entry.isDirectory && open.contains(item.entry.path) {
             outline.expandItem(item)
-            expandSaved(item.children, open)
+            if let children = item.children { expandSaved(children, open) }
         }
     }
 
     @objc private func activate() {
         let row = outline.clickedRow >= 0 ? outline.clickedRow : outline.selectedRow
         guard row >= 0, let item = outline.item(atRow: row) as? FileItem, let env = environment else { return }
-        if item.node.isDirectory {
+        if item.entry.isDirectory {
             if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
         } else {
-            onOpen?(env, item.node.path)
+            onOpen?(env, item.entry.path)
         }
     }
 
@@ -326,16 +356,17 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     // MARK: outline
 
     func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        (item as? FileItem)?.children.count ?? items.count
+        guard let item = item as? FileItem else { return items.count }
+        return item.children?.count ?? 0
     }
 
     func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        (item as? FileItem)?.children[index] ?? items[index]
+        guard let item = item as? FileItem else { return items[index] }
+        return item.children?[index] ?? items[index]
     }
 
     func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        guard let node = (item as? FileItem)?.node else { return false }
-        return node.isDirectory && !node.children.isEmpty
+        (item as? FileItem)?.entry.isDirectory ?? false
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -347,9 +378,9 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             return v
         }()
         view.theme = theme
-        view.status = item.node.isDirectory || item.node.ignored ? nil : changes[item.node.path]
-        view.holdsChanges = item.node.isDirectory && changedFolders.contains(item.node.path)
-        view.node = item.node
+        view.status = item.entry.isDirectory ? nil : changes[item.entry.path]
+        view.holdsChanges = item.entry.isDirectory && changedFolders.contains(item.entry.path)
+        view.node = item.entry
         view.selected = outlineView.row(forItem: item) == outlineView.selectedRow
         return view
     }
@@ -358,13 +389,16 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         markSelection()
     }
 
-    func outlineViewItemDidExpand(_ notification: Notification) { remember(notification, open: true) }
+    func outlineViewItemDidExpand(_ notification: Notification) {
+        remember(notification, open: true)
+        if let item = notification.userInfo?["NSObject"] as? FileItem { loadChildren(item) }
+    }
     func outlineViewItemDidCollapse(_ notification: Notification) { remember(notification, open: false) }
 
     private func remember(_ notification: Notification, open: Bool) {
         guard !restoring, let id = listedId,
               let item = notification.userInfo?["NSObject"] as? FileItem else { return }
-        if open { expanded[id, default: []].insert(item.node.path) } else { expanded[id]?.remove(item.node.path) }
+        if open { expanded[id, default: []].insert(item.entry.path) } else { expanded[id]?.remove(item.entry.path) }
     }
 
     private func markSelection() {
@@ -380,7 +414,6 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         filesTab.theme = theme
         searchTab.theme = theme
         searchPanel.theme = theme
-        count.textColor = theme.color(\.faint)
         closeButton.color = theme.color(\.muted)
         closeButton.hoverFill = theme.color(\.raised)
         message.textColor = theme.color(\.muted)
@@ -394,17 +427,16 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
 }
 
 /// One row of the Files column (24 px): the name in sans 12 (`text` when selected, else `text2`;
-/// folders in `muted`, ignored entries in `faint`; a changed file in `green` (added) or `amber`
+/// folders in `muted`; a changed file in `green` (added) or `amber`
 /// with its letter in mono 10 at the right, a folder holding changes in `amber` with a 5 px dot),
 /// truncated with an ellipsis; the selected row is filled with `raised`, radius
 /// 5, inset 6 px. Drawn in draw(_:) so cacheDisplay renders it.
 private final class FileRowView: NSTableCellView {
-    var node: FileNode? {
+    var node: DirectoryEntry? {
         didSet {
             needsDisplay = true
             toolTip = node.map { n in
-                n.ignored ? "\(n.path) (ignored by git)"
-                    : status.map { s in "\(n.path) (\(Self.word(s)) on this branch)" }
+                status.map { s in "\(n.path) (\(Self.word(s)) on this branch)" }
                     ?? (holdsChanges ? "\(n.path) (holds changes)" : n.path)
             }
             setAccessibilityLabel(node.map { n in status.map { "\(n.name), \(Self.word($0))" } ?? n.name })
@@ -438,7 +470,7 @@ private final class FileRowView: NSTableCellView {
             $0 == .added ? theme.color(\.green) : $0 == .deleted ? theme.color(\.red) : theme.color(\.amber)
         } ?? (holdsChanges ? theme.color(\.amber) : nil)
         let color = changeColor ?? (selected ? theme.color(\.text)
-            : theme.color(node.ignored ? \.faint : node.isDirectory ? \.muted : \.text2))
+            : theme.color(node.isDirectory ? \.muted : \.text2))
         // the status letter (or a folder's dot) at the right
         var right = bounds.width - 10
         if let status, let changeColor {

@@ -35,6 +35,7 @@ page only says where each thing stands.
 
 | Work | Spec | Commits |
 | --- | --- | --- |
+| Workspace app: the Files column lists the disk, not git: hidden files, ignored folders (`node_modules`), nested repositories and empty folders all browse; each folder is listed when opened (`DirectoryLister`), no 50,000-file cut | [workspace-ide.md](workspace-ide.md) | this commit |
 | Teleport handoffs end on the web session's branch: `kunj agent start --detach --teleport` waits for the outcome (`teleport` in `AgentStartJson`: switched with the branch, failed with claude's message, pending), deletes the placeholder branch once claude switched, and keeps a failed teleport's pane open instead of the app's tab starting a plain claude | [agent-handoff.md](agent-handoff.md#teleport) | this commit |
 | Idle agents suspend: a Claude agent waiting for input longer than `agent.suspendAfterMinutes` (default 60, 0 off) has its tmux session ended by a sleeper the Stop/Notification hooks start; its next `kunj agent start` resumes the conversation (`suspended` in `AgentSavedJson`) | [tmux-sessions.md](tmux-sessions.md#quitting-and-resuming) | this commit |
 | Overview: hover cards with kunj's details for every lane, stop, subagent, marker and handoff; branch changes labelled (`branch: a → b`, link colour) and handoffs labelled where the work goes on (`handoff → feat/x`); fan-out subagents stacked as one loop with a `×N` badge | [agent-overview.md](agent-overview.md) | this commit |

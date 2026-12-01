@@ -28,7 +28,7 @@ language mode). It is the third consumer of the [JSON contract](/architecture/js
 
 | Path | What |
 | --- | --- |
-| `KunjWorkspaceCore` (Foundation only) | `CLI/` (`KunjCLI`, `ShellEnvironment`, `EventStream`, `ProcessRunner`, `Version`), `JSON/KunjJSON.swift` (Codable mirrors of `src/lib/json-types.ts`), `Model/` (`Environment` id `<repo>\|<kind>\|<branch>`, `EnvironmentList`, `EnvironmentStore`, `EnvironmentFilter`), `Terminal/` (`TerminalSpec`, `HiddenFeedScheduler`), `Diff/` (`DiffService`, `DiffModel`, `ChangesList`, `GitRunner`), `Files/` (`FileAccess`, `EditorSave`, `FileTree`), `Layout/WorkspaceLayout.swift`, `Actions/` (`ActionSpec`, `ContainerTokens`), `Design/` (generated `DesignTokens`) |
+| `KunjWorkspaceCore` (Foundation only) | `CLI/` (`KunjCLI`, `ShellEnvironment`, `EventStream`, `ProcessRunner`, `Version`), `JSON/KunjJSON.swift` (Codable mirrors of `src/lib/json-types.ts`), `Model/` (`Environment` id `<repo>\|<kind>\|<branch>`, `EnvironmentList`, `EnvironmentStore`, `EnvironmentFilter`), `Terminal/` (`TerminalSpec`, `HiddenFeedScheduler`), `Diff/` (`DiffService`, `DiffModel`, `ChangesList`, `GitRunner`), `Files/` (`FileAccess`, `EditorSave`, `FileTree`, `DirectoryLister`), `Layout/WorkspaceLayout.swift`, `Actions/` (`ActionSpec`, `ContainerTokens`), `Design/` (generated `DesignTokens`) |
 | `KunjWorkspace` (app) | `AppDelegate` (launch args, menus, wiring), `Views/` (sidebar, header, tab bar, terminal, Changes and Files columns, status bar), `Terminal/TerminalTab`, `Model/TabRegistry`, `Model/LayoutKeeper`, `Editor/MonacoWebView` + `EditorTab`, `Actions/ActionRunner`, `Sheets/NewSessionSheet`, `Settings/` (`SettingsWindow`: category list, scope, search, write queue; `SettingRowView`; `AppSettingsPane`; `ContainerTokensView`), `Theme/`, `Demo/` |
 | `KunjWorkspaceCoreTests` | Swift Testing suites against `Tests/Fixtures/fake-kunj` (a `sh` script printing `responses/<name>.json`) |
 | `Resources/web/` | Monaco page: `?mode=diff` (Changes) and `?mode=editor` (editor tabs) |
@@ -104,6 +104,8 @@ A branch with a container on two backends shows one row (ids are repo, kind, bra
 * The Changes and Files columns reload on file events in the selected worktree (`Model/WorktreeWatcher`, FSEvents,
   `.git` and ignored folders dropped), not only on `kunj events`; the Files tree colours the branch's changes against
   its base (`DiffService.changedPaths`, `foldersWithChanges`).
+* The Files tree is the disk, not git (`DirectoryLister`): every file and folder, ignored ones and nested
+  repositories included, each folder listed when it is opened (one `kunj ct exec` per folder in a container).
 * The Files column has a Search mode (Find in Files ⌘⇧F, `SearchPanel`): `kunj search` in the selected
   worktree or container by default, all worktrees (and containers) from its scope menu; a match opens
   an editor tab at its line with the match selected (`EditorTab.reveal`, `revealLine` on the editor page, which turns kunj's character columns into UTF-16). Model in
