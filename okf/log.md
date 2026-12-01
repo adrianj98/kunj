@@ -200,3 +200,4 @@
 - Teleport: kunj agent start --teleport, /handoff --teleport and a teleport skill. Page updated: features/worktree-agents.md.
 - Workspace app: Changes and Files columns follow worktree file edits (FSEvents watcher); Files tree colours branch changes. Page updated: apps/workspace-app.md.
 - Overview: hover cards (kunj `detail` lines), clear branch-change and handoff labels, stacked fan-out subagents. Page updated: apps/workspace-app.md.
+- Remote parity gap analysis (docs/specs/remote-parity.md), alertd-core as the example; no code changed. Page updated: none.

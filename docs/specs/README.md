@@ -30,6 +30,7 @@ page only says where each thing stands.
 | [cloud-machines.md](cloud-machines.md) | A small VM per session behind a coordinator (`kunj serve --machines`, auto-started locally or always-on in the cloud for several clients) from a pluggable `MachineProvider` (Google Cloud first): lifecycle, labels as state, wake on act, idle loop, token pairing, proxy, golden image, `container.caches`, `kunj machine`, phases | Phases 0–2 shipped and run on a real project (`kunj ct` on a branch's machine through the coordinator, wake on act, idle loop); golden image and `container.caches` shipped; listings, prune, hooks and phase 4 to do |
 | [google-cloud-containers.md](google-cloud-containers.md) | Google Cloud notes for the first provider: machine shape, IAP tunnel, suspend/resume, caching, cost | Notes written |
 | [agent-overview.md](agent-overview.md) | Overview window: every running agent as a subway line of its plan steps (from Claude's task list, through hooks), with subagents, handoffs, forks and branch changes; `kunj agent plan`, `AgentPlanJson` | Shipped (CLI and the workspace app's Overview window) |
+| [remote-parity.md](remote-parity.md) | Gaps between a branch container on a remote and a local worktree, with alertd-core as the example: cloud credentials, services on localhost, database seed, keep files, Claude config, agent extras, editing, branch lookup, config at create | Gap analysis written; nothing built |
 
 ## Done
 
@@ -162,6 +163,7 @@ page only says where each thing stands.
 
 | Work | Spec | Notes |
 | --- | --- | --- |
+| Remote parity G1–G12: a branch on a remote works like a local worktree (start with G1 cloud credentials and G2 services on localhost) | [remote-parity.md](remote-parity.md#order-of-work) | Gap analysis 2026-12-01, alertd-core as the example |
 | Agent overview follow-ups: a link for forked conversations | [agent-overview.md](agent-overview.md#status) | — |
 | Search in the VS Code extension: a quick pick over `kunj search --json` | [search.md](search.md) | — |
 | Cloud machines review follow-ups (plausible, not run): `machine.bootTimeoutMs` (300 s) starts before the bootstrap has installed anything, so a slow first boot may time out; a serve restart between a lost pairing reply and its retry still strands the machine; `--idle-exit` is reset by unauthorized requests; `coordinator stop` trusts a pid; the local coordinator's start lock has a three-command window while a stale lock is taken over | [cloud-machines.md](cloud-machines.md#the-coordinator) | From the adversarial reviews and the real runs |

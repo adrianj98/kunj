@@ -2233,3 +2233,11 @@ The user asked to be able to choose a remote in the app when remotes are availab
 - Review fix: an agent run without kunj's tmux session (`--no-tmux`, `agent.tmux` false, no tmux) no longer gets
   `KUNJ_AGENT_SUSPEND_AFTER` or an inherited `TMUX_PANE`. Why: run from a pane of the user's own tmux, the idle-suspend
   hook would have ended the user's whole tmux session.
+
+## 2026-12-01 Remote parity gap analysis
+
+- docs/specs/remote-parity.md: what differs between a branch container on a remote (serve box or cloud machine) and a local
+  worktree, with alertd-core as the example (AWS SSO for SOPS/Bedrock, services not on localhost, empty database, keep files
+  only at seed, Claude config, agent extras, editing/LSP/PR, branch lookup, config only at create, round trips, repo settings,
+  laptop localhost), with proposals, an order of work and an acceptance list. alertd-core's internal names left out (kunj is public).
+  Why: the user asked what it takes for a remote container to be the same as a local worktree. Tracker row and To do line added.
