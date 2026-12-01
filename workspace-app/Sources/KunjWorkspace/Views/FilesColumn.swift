@@ -264,7 +264,17 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     private func loadFiles() async {
         guard isActive, mode == .files, let env = environment, let source else { return }
         let gen = generation
-        let open = expanded[env.id] ?? []
+        // only folders the tree shows open: every ancestor open too (one under a closed folder
+        // waits until that folder is opened, so a deleted one is never listed again and again)
+        let saved = expanded[env.id] ?? []
+        let open = saved.filter { path in
+            var parent = (path as NSString).deletingLastPathComponent
+            while !parent.isEmpty {
+                if !saved.contains(parent) { return false }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+            return true
+        }
         do {
             // the colours are extra: without a base or on a failure the tree is still listed
             async let changed: [String: FileStatus]? = try? await source.changes(env: env)

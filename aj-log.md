@@ -19,6 +19,8 @@ file browser; git belongs to the Changes column.
 - Ignored entries are faint again (the rewrite had dropped it): git colours the disk listing, it
   does not decide what is listed. One `git status --ignored=matching` per reload; everything
   inside an ignored folder, and `.git`, is faint too.
+- Review fix: a reload lists only open folders whose parents are open too, so a deleted folder
+  under a closed one is not listed on every reload (one `kunj ct exec` each in a container).
 
 ## 2026-11-24 — Resource review, part 2 (items 1–15)
 
