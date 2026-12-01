@@ -140,7 +140,9 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   repositories and empty folders included (`DirectoryLister`: `FileManager` in a worktree, one
   `sh` loop through `kunj ct exec` in a running container, paths that leave the root refused).
   A folder is listed one level at a time when it is opened, and on a reload the root and every
-  open folder are listed again (concurrently); there is no file limit. Folders first, opened with a `Files` pill after `Changes` in the tab bar or View > Show
+  open folder are listed again (concurrently); there is no file limit. Git only colours it: what
+  one `git status --ignored=matching` reports as ignored, everything inside an ignored folder, and
+  `.git` are drawn in `faint` (`FileLister.ignoredPaths`, `isIgnored`). Folders first, opened with a `Files` pill after `Changes` in the tab bar or View > Show
   Files ⌘⇧E, 260 px wide at the window's right edge (the terminal and Changes columns keep 11:9 of
   the rest). A double-click (or Return) on a file opens an editor tab. Open folders are kept per
   environment for the session; it reloads 1 s after a `git` event of its repository or a file event

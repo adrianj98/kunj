@@ -16,6 +16,9 @@ file browser; git belongs to the Changes column.
 - Review fix: a failed folder listing no longer shows an empty folder (it closes and retries on the
   next open), and a reload no longer overwrites the open folders: one is forgotten only when its
   parent was listed without it.
+- Ignored entries are faint again (the rewrite had dropped it): git colours the disk listing, it
+  does not decide what is listed. One `git status --ignored=matching` per reload; everything
+  inside an ignored folder, and `.git`, is faint too.
 
 ## 2026-11-24 — Resource review, part 2 (items 1–15)
 

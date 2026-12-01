@@ -79,7 +79,8 @@ final class DemoChanges: ChangesSource {
 /// The Files column's listing for `--demo --files`: the demo's changed files and a few around them.
 final class DemoFiles: FilesSource {
     func entries(env: Environment, directory: String) async throws -> [DirectoryEntry] {
-        let around = [".gitignore", "README.md", "package.json", "packages/insights/package.json",
+        let around = [".env", ".gitignore", "README.md", "package.json", "node_modules/hono/package.json",
+                      "packages/insights/package.json",
                       "packages/insights/src/index.ts", "packages/insights/tsconfig.json"]
         let prefix = directory.isEmpty ? "" : directory + "/"
         var entries: [String: DirectoryEntry] = [:]
@@ -95,5 +96,6 @@ final class DemoFiles: FilesSource {
         Dictionary(DemoChanges.files.map { ($0.path, $0.status) }, uniquingKeysWith: { a, _ in a })
     }
 
+    func ignored(env: Environment) async throws -> Set<String> { [".env", "node_modules"] }
     func ignoredDirectories(env: Environment) async -> [String]? { [] }
 }

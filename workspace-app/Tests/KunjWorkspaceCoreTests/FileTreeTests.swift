@@ -29,6 +29,31 @@ private func git(_ args: [String], in dir: URL) throws {
 }
 
 @Suite struct FileTreeTests {
+    @Test func insideAnIgnoredFolderIsIgnored() {
+        let ignored: Set<String> = ["node_modules", "src/dist", ".env"]
+        #expect(isIgnored("node_modules", in: ignored))
+        #expect(isIgnored("node_modules/m/i.js", in: ignored))
+        #expect(isIgnored("src/dist/a.js", in: ignored))
+        #expect(isIgnored(".env", in: ignored))
+        #expect(isIgnored(".git", in: []) && isIgnored(".git/HEAD", in: []))
+        #expect(!isIgnored("src", in: ignored))
+        #expect(!isIgnored("node_modules_notes.md", in: ignored))
+        #expect(!isIgnored(".gitignore", in: ignored))
+    }
+
+    @Test func ignoredPathsComeFromStatus() async throws {
+        let dir = try tempDirectory()
+        try git(["init", "-q", "-b", "main"], in: dir)
+        for (name, text) in [(".gitignore", "*.log\nnode_modules/\n"), ("a.log", "x"), ("node_modules/m/i.js", "x"), ("src/b.ts", "x")] {
+            let url = dir.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        }
+        let ignored = try await FileLister(cli: KunjCLI(command: "kunj", path: "/usr/bin:/bin"))
+            .ignoredPaths(env: diffTestEnvironment(path: dir.path))
+        #expect(ignored == ["a.log", "node_modules"])
+    }
+
     @Test func ignoredEntriesAreParsedFromStatus() {
         let out = "?? new.txt\u{0}R  b.txt\u{0}!! not-a-path\u{0}!! .env\u{0}!! node_modules/\u{0}"
         #expect(parseIgnored(Data(out.utf8)) == [".env", "node_modules/"])

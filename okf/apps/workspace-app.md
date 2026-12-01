@@ -105,7 +105,8 @@ A branch with a container on two backends shows one row (ids are repo, kind, bra
   `.git` and ignored folders dropped), not only on `kunj events`; the Files tree colours the branch's changes against
   its base (`DiffService.changedPaths`, `foldersWithChanges`).
 * The Files tree is the disk, not git (`DirectoryLister`): every file and folder, ignored ones and nested
-  repositories included, each folder listed when it is opened (one `kunj ct exec` per folder in a container).
+  repositories included, each folder listed when it is opened (one `kunj ct exec` per folder in a container);
+  git only colours it (ignored entries and their contents faint, branch changes green/amber).
 * The Files column has a Search mode (Find in Files ⌘⇧F, `SearchPanel`): `kunj search` in the selected
   worktree or container by default, all worktrees (and containers) from its scope menu; a match opens
   an editor tab at its line with the match selected (`EditorTab.reveal`, `revealLine` on the editor page, which turns kunj's character columns into UTF-16). Model in

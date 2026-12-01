@@ -1,7 +1,7 @@
 # Directory Update Log
 
 ## 2026-12-01 (Files column lists the disk)
-* `apps/workspace-app.md`: the Files tree lists every file and folder on disk, one folder at a time when opened, not git's view.
+* `apps/workspace-app.md`: the Files tree lists every file and folder on disk, one folder at a time when opened, not git's view; ignored entries stay faint.
 
 ## 2026-11-27 (teleport branch, idle suspend)
 * `features/worktree-agents.md`: the teleport guard and outcome; idle agents suspend after `agent.suspendAfterMinutes` and resume on their next start.

@@ -58,6 +58,17 @@ public struct FileLister: Sendable {
 }
 
 extension FileLister {
+    /// What git ignores, for the Files column's faint rows: the `!!` entries of one `git status
+    /// --ignored=matching`, folders without their trailing slash (`isIgnored` covers what is inside).
+    public func ignoredPaths(env: Environment) async throws -> Set<String> {
+        let target = try gitTarget(for: env)
+        let spec = gitArgv(target, cli: cli, ["--no-optional-locks", "-c", "core.quotePath=false",
+                                              "status", "--porcelain=v1", "-z", "--ignored=matching"])
+        let result = try await runner.run(spec.argv, cwd: spec.cwd, env: spec.env, stdin: nil)
+        guard result.exit == 0 else { throw DiffError.commandFailed("git status exited with code \(result.exit)") }
+        return Set(parseIgnored(result.stdout).map { $0.hasSuffix("/") ? String($0.dropLast()) : $0 })
+    }
+
     /// The ignored folders only (`node_modules`, build output), without a trailing slash: one
     /// `git ls-files --others --ignored --directory` (folders end in a slash), for the worktree
     /// watcher's filter.
@@ -94,6 +105,18 @@ public func worktreeEventMatters(_ path: String, ignoredDirectories: [String]) -
     if path == ".git" || path.hasPrefix(".git/") { return false }
     for dir in ignoredDirectories where path == dir || path.hasPrefix(dir + "/") { return false }
     return true
+}
+
+/// Whether `path` is drawn as ignored: in `ignored`, inside an ignored folder, or git's own `.git`.
+public func isIgnored(_ path: String, in ignored: Set<String>) -> Bool {
+    if path == ".git" || path.hasPrefix(".git/") { return true }
+    if ignored.isEmpty { return false }
+    var current = Substring(path)
+    while true {
+        if ignored.contains(String(current)) { return true }
+        guard let slash = current.lastIndex(of: "/") else { return false }
+        current = current[..<slash]
+    }
 }
 
 /// The `!!` entries of `git status --porcelain=v1 -z --ignored`, folders with a trailing slash. A

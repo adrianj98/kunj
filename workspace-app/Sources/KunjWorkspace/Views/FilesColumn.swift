@@ -7,6 +7,8 @@ protocol FilesSource: AnyObject {
     func entries(env: Environment, directory: String) async throws -> [DirectoryEntry]
     /// The branch's changed files against its base (working tree included), for the tree's colours
     func changes(env: Environment) async throws -> [String: FileStatus]
+    /// What git ignores (files and folders), for the faint rows
+    func ignored(env: Environment) async throws -> Set<String>
     /// The ignored folders, for the worktree watcher's filter; nil when git failed (asked again on the watcher's next `watch` of it, a `.gitignore` change or a new folder)
     func ignoredDirectories(env: Environment) async -> [String]?
 }
@@ -22,6 +24,7 @@ final class FileListerSource: FilesSource {
         try await directories.list(env: env, directory: directory)
     }
     func changes(env: Environment) async throws -> [String: FileStatus] { try await diff.changedPaths(env: env) }
+    func ignored(env: Environment) async throws -> Set<String> { try await lister.ignoredPaths(env: env) }
     func ignoredDirectories(env: Environment) async -> [String]? { try? await lister.ignoredDirectories(env: env) }
 }
 
@@ -89,6 +92,8 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
     /// The branch's changes (path → status) and the folders that hold one, from the last listing
     private var changes: [String: FileStatus] = [:]
     private var changedFolders: Set<String> = []
+    /// What git ignores, from the last listing
+    private var ignored: Set<String> = []
     private var listedId: String?
     private var expanded: [String: Set<String>] = [:]
     private var restoring = false
@@ -263,6 +268,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         do {
             // the colours are extra: without a base or on a failure the tree is still listed
             async let changed: [String: FileStatus]? = try? await source.changes(env: env)
+            async let ignoredPaths: Set<String>? = try? await source.ignored(env: env)
             async let folders: [String: [DirectoryEntry]] = withTaskGroup(of: (String, [DirectoryEntry]?).self) { group in
                 for path in open { group.addTask { (path, try? await source.entries(env: env, directory: path)) } }
                 var out: [String: [DirectoryEntry]] = [:]
@@ -271,10 +277,12 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             }
             let root = try await source.entries(env: env, directory: "")
             let changes = await changed ?? [:]
+            let ignored = await ignoredPaths ?? []
             let listed = await folders
             guard gen == generation else { return }
             self.changes = changes
             changedFolders = foldersWithChanges(changes)
+            self.ignored = ignored
             // forget an open folder only when its parent was listed without it: a failed listing
             // (a transient `kunj ct exec` error) keeps it, and folders opened meanwhile are kept
             for path in open where listed[path] == nil {
@@ -393,6 +401,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
         view.theme = theme
         view.status = item.entry.isDirectory ? nil : changes[item.entry.path]
         view.holdsChanges = item.entry.isDirectory && changedFolders.contains(item.entry.path)
+        view.ignored = isIgnored(item.entry.path, in: ignored)
         view.node = item.entry
         view.selected = outlineView.row(forItem: item) == outlineView.selectedRow
         return view
@@ -440,7 +449,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
 }
 
 /// One row of the Files column (24 px): the name in sans 12 (`text` when selected, else `text2`;
-/// folders in `muted`; a changed file in `green` (added) or `amber`
+/// folders in `muted`, ignored entries and everything inside them in `faint`; a changed file in `green` (added) or `amber`
 /// with its letter in mono 10 at the right, a folder holding changes in `amber` with a 5 px dot),
 /// truncated with an ellipsis; the selected row is filled with `raised`, radius
 /// 5, inset 6 px. Drawn in draw(_:) so cacheDisplay renders it.
@@ -450,7 +459,7 @@ private final class FileRowView: NSTableCellView {
             needsDisplay = true
             toolTip = node.map { n in
                 status.map { s in "\(n.path) (\(Self.word(s)) on this branch)" }
-                    ?? (holdsChanges ? "\(n.path) (holds changes)" : n.path)
+                    ?? (holdsChanges ? "\(n.path) (holds changes)" : ignored ? "\(n.path) (ignored by git)" : n.path)
             }
             setAccessibilityLabel(node.map { n in status.map { "\(n.name), \(Self.word($0))" } ?? n.name })
         }
@@ -459,6 +468,8 @@ private final class FileRowView: NSTableCellView {
     var status: FileStatus?
     /// Set before `node`: a folder with a changed file inside
     var holdsChanges = false
+    /// Set before `node`: git ignores it (or it is inside an ignored folder, or `.git`)
+    var ignored = false
     var selected = false { didSet { needsDisplay = true } }
     var theme: Theme { didSet { needsDisplay = true } }
 
@@ -483,7 +494,7 @@ private final class FileRowView: NSTableCellView {
             $0 == .added ? theme.color(\.green) : $0 == .deleted ? theme.color(\.red) : theme.color(\.amber)
         } ?? (holdsChanges ? theme.color(\.amber) : nil)
         let color = changeColor ?? (selected ? theme.color(\.text)
-            : theme.color(node.isDirectory ? \.muted : \.text2))
+            : theme.color(ignored ? \.faint : node.isDirectory ? \.muted : \.text2))
         // the status letter (or a folder's dot) at the right
         var right = bounds.width - 10
         if let status, let changeColor {
