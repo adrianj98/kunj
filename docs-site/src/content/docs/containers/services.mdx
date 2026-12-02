@@ -100,7 +100,10 @@ also gets a listener on `localhost:<port>` (IPv4 and IPv6) that leads to the ser
 no capability, and `forward --auto` does not forward these ports to your computer (use
 `kunj ct forward <branch> postgres:5432` when you want the database on your own `localhost`).
 
-If the app itself listens on a service's port, set `"localhost": false` on that service.
+If the app itself listens on a service's port, set `"localhost": false` on that service: the
+listener starts before anything in the branch container, so the app would fail with "address already
+in use". A service declared after the container was made gets its listener on the next `kunj ct start`,
+which replaces the network helper for it.
 
 ## What a service gets
 

@@ -1812,6 +1812,15 @@ describe('services', () => {
     expect(execCmds(running)).toEqual(['sh -c redis-cli ping']);
   });
 
+  it('a running container with a current helper gets a new helper when a newly declared service has a port', async () => {
+    const running = backend();
+    running.existing = [info({}), helperInfo(), svcInfo('running')];
+    const withRedis = { ...SERVICES, redis: { image: 'redis:7', port: 6379 } };
+    await startContainer(running, svcOptions({ config: { container: { services: withRedis } } as unknown as KunjConfig }));
+    const helper = runSpecs(running).find(s => s.name === names.helper);
+    expect(helper?.env.KUNJ_LOCAL_PORTS).toBe('5432=postgres:5432 6379=redis:6379');
+  });
+
   it('resume never removes a service that is no longer declared; it starts it as before', async () => {
     const b = backend();
     b.existing = [info({}), helperInfo(), otherSvc('old', 'exited', { volumes: [`${names.container}-svc-old-data`] })];

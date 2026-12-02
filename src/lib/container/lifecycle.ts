@@ -1289,6 +1289,9 @@ async function resume(
   // A helper made by an older kunj may lack what forwards need (socat): `start` replaces it like a
   // stopped one; `open` (keepStaleHelper) leaves a running one alone
   let keepHelper = helperRunning && (helper.image === NETHELPER_TAG(options.kunjVersion) || options.keepStaleHelper === true);
+  // A service declared since needs a localhost listener, which only a new helper starts (G2)
+  const newServices = (declared ?? []).filter(d => !services.some(c => c.labels[LABEL.service] === d.name));
+  if (keepHelper && !options.keepStaleHelper && localPortsEnv(newServices)) keepHelper = false;
 
   // The service containers this call started (or created), stopped again when the resume fails
   const startedServices: string[] = [];
@@ -1337,7 +1340,7 @@ async function resume(
 
     if (mainWasRunning) stopHelperUsers(main, warn, options.registryFiles);
     helperStep = true;
-    const localPorts = localPortsEnv([...recordedLocalServices(services), ...(declared ?? []).filter(d => !services.some(c => c.labels[LABEL.service] === d.name))]);
+    const localPorts = localPortsEnv([...recordedLocalServices(services), ...newServices]);
     await bringUp(backend, names, main, helperEnv(options, origin, env, dind !== 'off', localPorts), options.kunjVersion, warn, state);
     ready = true;
     // A running container whose helper was only out of date: nothing else to do

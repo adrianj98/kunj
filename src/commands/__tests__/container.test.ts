@@ -753,6 +753,8 @@ describe('ContainerCommand', () => {
     it('forward --auto prints one NDJSON object per change and keeps the registry in step', async () => {
       backend.existing = [mainContainer('feat'), helperContainer('feat')];
       (loadResolvedConfig as jest.Mock).mockResolvedValueOnce({ container: { forward: { ignore: ['9229', 5555] } } });
+      // The helper's listeners for services on localhost
+      backend.execResults.set('printenv KUNJ_LOCAL_PORTS', { exitCode: 0, stdout: '5432=db:5432 6650=pulsar:6650\n' });
       const seen: unknown[] = [];
       runAutoForward.mockImplementationOnce(async (_b: unknown, _id: string, opts: any) => {
         seen.push(mockForwards.slice());
@@ -770,8 +772,9 @@ describe('ContainerCommand', () => {
       const [, target, opts] = runAutoForward.mock.calls[0];
       // Polled and tunnelled through the helper; bound to the main container's run
       expect(target).toEqual({ main: 'cid-1', helper: 'hid-1' });
-      // The published port 3000 is reachable already
-      expect(opts).toMatchObject({ ignore: [9229, 5555, 3000] });
+      // The published port 3000 is reachable already; services' localhost ports are never forwarded
+      expect(opts).toMatchObject({ ignore: [9229, 5555, 3000, 5432, 6650] });
+      expect(backend.callsOf('exec').find(c => (c[1] as string[])[0] === 'printenv')![0]).toBe('hid-1');
       expect(opts.user).toBeUndefined();
       expect(stdout.join('').trim().split('\n').map(l => JSON.parse(l))).toEqual([
         { event: 'add', port: 3000, hostPort: 3001 },
