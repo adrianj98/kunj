@@ -2,6 +2,20 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-02 — Preset host halves and the aws preset (remote parity G1)
+
+Why: alertd-core cannot start in a container without AWS credentials (SOPS config, Bedrock), and
+logging in inside every container is not "the same as local". You asked for it as part of the preset
+system rather than a one-off AWS setting.
+- Presets may have `<name>.host.sh`, run on the laptop at `ct start`, `ct agent`, `ct refresh` and from
+  a detached `ct refresh --watch`; its files go to the container user's home (0600, staged then
+  renamed). Never from the repo's `.kunj/presets/` (it would run outside the sandbox), never for a
+  snapshot, not part of the blueprint hash, failures are warnings.
+- Built-in `aws` preset: CLI v2 + `AWS_CONFIG_FILE=~/.aws/kunj/config`; the host half runs
+  `aws configure export-credentials` and asks to run again 10 minutes before expiry.
+- A host half runs in its own process group, so a timeout also kills a hung `aws` it started.
+- Spec docs/specs/preset-host-half.md; user docs containers/presets.mdx.
+
 ## 2026-12-02 — Clickable links through kunj's tmux sessions
 
 Why: markdown links in Claude Code replies (prismantis draws them as OSC 8 hyperlinks) were not

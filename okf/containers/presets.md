@@ -4,7 +4,7 @@ title: Blueprint Presets
 description: Root-run POSIX sh tool installers named by a blueprint's tools, found in the repo, the host or kunj's built-ins, sharing _lib.sh.
 resource: src/lib/container/presets.ts
 tags: [container, blueprint, presets, provisioning]
-timestamp: 2026-10-25T00:00:00Z
+timestamp: 2026-12-02T00:00:00Z
 ---
 
 # Overview
@@ -89,6 +89,22 @@ volume and is not part of `docker commit`. `KUNJ_PREFIX`, `KUNJ_ENV_FILE`, `KUNJ
 
 A repo's `.kunj/presets/*.sh` runs as root at snapshot time, but only from the user's own checkout;
 review it like a Dockerfile.
+
+# Host halves
+
+A preset may have `<name>.host.sh` beside `<name>.sh`, run **on the laptop**, not in the container
+(`src/lib/container/hostpresets.ts`, spec `docs/specs/preset-host-half.md`). `resolvePresets()` sets
+`Preset.hostPath` only for a host or built-in preset: a host half in the repository's `.kunj/presets/`
+is ignored with a warning, because it would run outside the sandbox and the branch controls that
+folder. The host half is not part of the preset hash.
+
+`runHostPresets()` runs each with the tool env plus `KUNJ_CONTAINER_HOME` and `KUNJ_HOST_OUT` (a 0700
+temp dir), in its own process group with a 60 s timeout, and delivers every regular file it left there
+to the same path under the container user's home through `DELIVER_SCRIPT` (tar on stdin, staged and
+renamed, umask 077). `.kunj-refresh` (seconds, or an ISO expiry) asks for another run. The command
+layer calls it at `ct start` and `ct agent` and spawns one detached `ct refresh --watch` per container
+run (`~/.kunj/container-refreshers.json`). Failures are warnings. The built-in `aws` preset uses it to
+deliver `~/.aws/kunj/config` and the profile's credentials from `aws configure export-credentials`.
 
 # Related Concepts
 

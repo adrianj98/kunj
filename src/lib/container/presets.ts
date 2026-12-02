@@ -15,10 +15,12 @@ export interface Preset {
   source: 'repo' | 'host' | 'builtin';
   text: string;
   hash: string;
+  /** `<name>.host.sh` beside it, run on this computer (hostpresets.ts); never from the repository */
+  hostPath?: string;
 }
 
 /** apt first, then runtimes, then the package managers and tools that need a runtime. */
-export const PRESET_ORDER = ['apt', 'node', 'python', 'go', 'rust', 'java', 'yarn', 'pnpm', 'bun', 'playwright', 'supabase'];
+export const PRESET_ORDER = ['apt', 'aws', 'node', 'python', 'go', 'rust', 'java', 'yarn', 'pnpm', 'bun', 'playwright', 'supabase'];
 
 /** Where scripts, _lib.sh, env files and results go inside the container while presets run. */
 export const PRESET_DIR = '/tmp/kunj-presets';
@@ -39,7 +41,7 @@ export async function resolvePresets(
   names: string[],
   // repoRoot is the host checkout, not origin: a repo preset is whatever is on disk here, unlike the
   // blueprint's lockfiles, which are read at origin/<default>.
-  opts: { repoRoot?: string; globalKunjDir: string; builtinDir?: string }
+  opts: { repoRoot?: string; globalKunjDir: string; builtinDir?: string; warn?: (msg: string) => void }
 ): Promise<Preset[]> {
   const dirs: Array<[Preset['source'], string]> = [];
   if (opts.repoRoot) dirs.push(['repo', path.join(opts.repoRoot, '.kunj', 'presets')]);
@@ -62,6 +64,13 @@ export async function resolvePresets(
         continue;
       }
       found = { name, path: file, source, text, hash: presetHash(lib, text) };
+      // The host half runs outside the sandbox, so the branch may not supply one. Not hashed: it
+      // changes nothing in the image.
+      const host = path.join(dir, `${name}.host.sh`);
+      if (fs.existsSync(host)) {
+        if (source === 'repo') opts.warn?.(`Ignoring ${host}: a preset's host half runs on this computer, so it is only taken from ~/.kunj/presets or kunj's own presets.`);
+        else found.hostPath = host;
+      }
       break;
     }
     if (!found) throw new ContainerError(`Unknown preset "${name}" (looked in ${dirs.map(d => d[1]).join(', ')}). Remove tools.${name} from the blueprint, or add ${name}.sh to .kunj/presets/.`);

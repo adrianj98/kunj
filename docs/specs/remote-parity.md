@@ -13,7 +13,8 @@ repository are left out on purpose: this repository is public.
 | Part | State |
 | --- | --- |
 | Gap analysis (this page) | Written 2026-12-01 from the code on `main` and alertd-core's setup |
-| G1–G12 below | To do; none started |
+| G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); not yet tried on alertd-core |
+| G2–G12 below | To do |
 
 ## What "the same" means for alertd-core
 
@@ -62,7 +63,9 @@ each container works, once per container and again whenever the session expires,
 of "the same as local". The firewall's default mode lets S3, KMS and Bedrock through, so the network is
 not the problem.
 
-Proposal: `container.aws` (host config: `{ profile }`). On `ct start` and `ct agent` the laptop runs
+Built differently: the `aws` blueprint preset with a host half (preset-host-half.md), so any credential
+minted on the laptop can be a preset. For alertd-core: `"tools": { "aws": "<profile>" }` in place of
+the `awscli` apt package. The original proposal, for reference: `container.aws` (host config: `{ profile }`). On `ct start` and `ct agent` the laptop runs
 `aws configure export-credentials --profile <p> --format process` (short-lived role credentials, never
 the SSO token itself) and writes them as the sandbox user to a 0600 file outside `/workspace`; the
 container's `~/.aws/config` gets a `credential_process` that prints that file. A detached refresher

@@ -71,6 +71,8 @@ import { CONTAINER_AGENT_COMMAND_DEFAULT } from '../lib/container/defaults';
 import { CONTAINER_AGENT_STATE_FILE, agentArgv, checkShellSessionId, isClaudeCommand, tmuxClientArgv, withAgentHooks } from '../lib/agent-session';
 import { CONTAINER_AGENT_PLAN_FILE, CONTAINER_PLAN_SCRIPT, PLAN_ENV, parseContainerPlans, reducePlan } from '../lib/agent-plan';
 import { parseOrigin, stripUserinfo } from '../lib/container/seed';
+import { HostPresetsResult, MIN_REFRESH_MS, refresherFor, runHostPresets, updateRefreshers } from '../lib/container/hostpresets';
+import { Preset, orderTools, resolvePresets } from '../lib/container/presets';
 import { BLUEPRINT_PATH, Blueprint, ResolvedBlueprint, SANDBOX_IMAGE_KEYWORD, ToolValue, parseBlueprint, resolveBlueprint } from '../lib/container/blueprint';
 import { inferBlueprint } from '../lib/container/infer';
 import { precheckDind } from '../lib/container/dind';
@@ -113,6 +115,7 @@ interface ContainerOptions {
   follow?: boolean;
   newWindow?: boolean;
   auto?: boolean;
+  watch?: boolean;
   detach?: boolean;
   dryRun?: boolean;
   session?: string;
@@ -135,7 +138,7 @@ interface Context {
   cacheStore?: CacheStore;
 }
 
-const ACTIONS = ['start', 'shell', 'exec', 'agent', 'attach', 'open', 'forward', 'mcp', 'logs', 'list', 'stop', 'remove', 'prune', 'blueprint', 'file', 'token', 'cache'];
+const ACTIONS = ['start', 'shell', 'exec', 'agent', 'attach', 'open', 'forward', 'mcp', 'refresh', 'logs', 'list', 'stop', 'remove', 'prune', 'blueprint', 'file', 'token', 'cache'];
 const CACHE_ACTIONS = ['status', 'pull', 'push'];
 const TOKEN_ACTIONS = ['status', 'setup', 'check'];
 const FILE_ACTIONS = ['read', 'write'];
@@ -220,6 +223,7 @@ export class ContainerCommand extends BaseCommand {
         { flags: '-n, --new-window', description: '[open] Open in a new editor window' },
         { flags: '--auto', description: '[forward] Forward every port the container starts listening on (>= 1024, not in container.forward.ignore)' },
         { flags: '--detach', description: '[forward --auto] Run the forwarder in the background; it exits when the container stops' },
+        { flags: '--watch', description: "[refresh] Keep running the presets' host halves before what they made expires, until the container stops" },
         { flags: '--global', description: '[blueprint init] Write the host copy (~/.kunj/<repo>/blueprint.json) instead of .kunj/blueprint.json' },
         { flags: '-y, --yes', description: '[blueprint init] Accept the inferred blueprint and overwrite an existing file; [prune] remove without asking, also from a script or with --json' },
         { flags: '--no-bundle', description: '[blueprint snapshot] Clone from origin in the container instead of a bundle the host fetched (origin must be public)' },
@@ -244,6 +248,7 @@ export class ContainerCommand extends BaseCommand {
         '  forward [branch] <service>:<port>    forward a sidecar service\'s port (e.g. postgres:5432)',
         '  forward [branch] --auto [--detach]   forward each port the container listens on, as it appears',
         '  mcp [branch]                         bridge the host MCP servers of container.mcp (foreground)',
+        "  refresh [branch] [--watch]           run the blueprint presets' host halves (credentials such as aws) again",
         '  logs [branch] [service] [--follow]   output of the container, or of one of its services',
         '  list                                 containers of this repository (the default)',
         '  stop [branch]                        stop, keeping the workspace',
@@ -374,6 +379,7 @@ export class ContainerCommand extends BaseCommand {
       case 'attach':
       case 'open':
       case 'mcp':
+      case 'refresh':
       case 'logs':
       case 'remove':
         return { branch: target, wake: true, create: false };
@@ -422,6 +428,8 @@ export class ContainerCommand extends BaseCommand {
       }
       case 'mcp':
         return this.mcp(target, options);
+      case 'refresh':
+        return this.refresh(target, options);
       case 'logs':
         return this.logs(target, rest[0], options);
       case 'stop':
@@ -663,6 +671,9 @@ export class ContainerCommand extends BaseCommand {
     const branch = await this.resolveBranch(ctx, target);
     const result = await this.startOrResume(ctx, branch, options);
     const imageStale = await this.imageStale(ctx, result);
+    // Never fails the start: without a running container there is nothing to deliver to
+    const running = await this.requireRunning(ctx, branch).catch(() => undefined);
+    const host = running ? await this.hostPresets(ctx, branch, running, options) : undefined;
 
     if (this.jsonMode) {
       this.outputJSON({ ...result, branch, ...(imageStale ? { imageStale: true } : {}) });
@@ -678,6 +689,7 @@ export class ContainerCommand extends BaseCommand {
     if (bp) console.log(`  blueprint ${bp}`);
     for (const file of result.keptFiles) console.log(`  kept      ${file}`);
     for (const file of result.copiedFiles) console.log(`  copied    ${file}`);
+    for (const file of host?.delivered ?? []) console.log(`  host      ${file}`);
     for (const port of result.publish) console.log(`  port      localhost:${port.host} → :${port.container}`);
     if (result.services?.length) console.log(`  services  ${result.services.join(', ')} (reach them by name from the container)`);
     if (result.dind) console.log(`  docker    ${result.dind} (dockerd inside the container)`);
@@ -893,6 +905,7 @@ export class ContainerCommand extends BaseCommand {
       }
     }
     await this.ensureBridge(ctx, branch, main);
+    await this.hostPresets(ctx, branch, main, options);
     const user = this.userOf(main) || undefined;
     // The Claude Code hooks write the agent's state into the container's state file (read by STATUS_SCRIPT)
     const agentLine = agentCommandLine(ctx.config.container?.agentCommand, args);
@@ -1250,6 +1263,75 @@ export class ContainerCommand extends BaseCommand {
       updateForwards(others);
     }
     process.exit(0);
+  }
+
+  // ---------------------------------------------------------------------
+  // refresh: preset host halves (docs/specs/preset-host-half.md)
+  // ---------------------------------------------------------------------
+
+  /**
+   * Runs the host halves of the blueprint's presets and delivers their files; then, unless this is the
+   * refresher itself, makes sure a detached `ct refresh --watch` runs when one asked to run again.
+   * Never fails the command: a missing credential is a warning.
+   */
+  private async hostPresets(ctx: Context, branch: string, main: ContainerInfo, options: ContainerOptions, self = false): Promise<HostPresetsResult | undefined> {
+    let presets: Preset[];
+    let tools: Blueprint['tools'];
+    try {
+      const bp = await this.resolveBlueprint(options, (await detectDefaultBranch(ctx.repo.root))?.replace(/^origin\//, '') || undefined);
+      if (!bp) return undefined;
+      tools = bp.blueprint.tools;
+      const repoRoot = await getGitRoot().catch(() => undefined);
+      presets = (await resolvePresets(orderTools(tools), { repoRoot, globalKunjDir: getGlobalKunjDir(), warn: this.warn })).filter(p => p.hostPath);
+    } catch (err) {
+      this.warn(`Could not run the presets' host halves: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    }
+    if (!presets.length) return undefined;
+    const result = await runHostPresets(ctx.backend, main.id, this.userOf(main), presets, tools, this.warn);
+    if (!self && result.refreshInMs !== undefined && !refresherFor(main.name)) {
+      try {
+        const pid = spawnDetached(['ct', 'refresh', branch, '--watch', ...this.backendArgs(ctx)], detachedLogFile(main.name, 'refresh'));
+        updateRefreshers(rs => [...rs.filter(r => r.pid !== pid), { pid, container: main.name }]);
+      } catch (err) {
+        this.warn(`Could not start the background refresher: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return result;
+  }
+
+  private async refresh(target: string | undefined, options: ContainerOptions): Promise<void> {
+    const ctx = await this.context(options);
+    const branch = await this.resolveBranch(ctx, target);
+    const main = await this.requireRunning(ctx, branch);
+    if (!options.watch) {
+      const result = await this.hostPresets(ctx, branch, main, options);
+      if (this.jsonMode) {
+        this.outputJSON({ branch, delivered: result?.delivered ?? [], failed: result?.failed ?? [] });
+        return;
+      }
+      if (!result) console.log('No preset of the blueprint has a host half.');
+      for (const file of result?.delivered ?? []) console.log(`  host      ${file}`);
+      if (result?.failed.length) process.exitCode = 1;
+      return;
+    }
+    // --watch: one refresher per container, bound to this run of it
+    const other = refresherFor(main.name, undefined, process.pid);
+    if (other) throw new ContainerError(`A refresher for ${branch} is already running (pid ${other}).`);
+    updateRefreshers(rs => [...rs.filter(r => r.pid !== process.pid), { pid: process.pid, container: main.name }]);
+    const run = await ctx.backend.containerRun(main.id);
+    if (!run) return;
+    for (;;) {
+      const result = await this.hostPresets(ctx, branch, main, options, true);
+      if (result?.refreshInMs === undefined) return;
+      const wakeAt = Date.now() + result.refreshInMs;
+      // Checked every minute, so a stopped or restarted container ends the refresher soon
+      while (Date.now() < wakeAt) {
+        await new Promise(r => setTimeout(r, Math.min(MIN_REFRESH_MS, Math.max(0, wakeAt - Date.now()))));
+        const now = await ctx.backend.containerRun(main.id).catch(() => null);
+        if (!now || now.state !== 'running' || now.startedAt !== run.startedAt) return;
+      }
+    }
   }
 
   // ---------------------------------------------------------------------

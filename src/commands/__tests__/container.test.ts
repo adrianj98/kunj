@@ -115,6 +115,12 @@ jest.mock('../../lib/container/forward', () => ({
 
 // The forward registry lives in the home directory: an in-memory list here
 const mockForwards: Array<{ pid: number; container: string; containerId?: string; port: number; hostPort: number; kind: 'forward'; service?: string }> = [];
+// The host halves themselves run in hostpresets.test.ts (child_process is mocked here)
+jest.mock('../../lib/container/hostpresets', () => ({
+  ...jest.requireActual('../../lib/container/hostpresets'),
+  runHostPresets: jest.fn(async () => ({ delivered: [], failed: [] })),
+}));
+
 jest.mock('../../lib/container/autoforward', () => ({
   ...jest.requireActual('../../lib/container/autoforward'),
   readForwards: jest.fn(() => mockForwards.slice()),
@@ -179,6 +185,7 @@ import { Command } from 'commander';
 import { ContainerCommand, agentCommandLine, fleetTimeouts } from '../container';
 import { readRemotes } from '../../lib/remotes';
 import { CONTAINER_AGENT_STATE_FILE, inDirectory, TMUX_CLIENT_SCRIPT, withAgentHooks } from '../../lib/agent-session';
+import { runHostPresets } from '../../lib/container/hostpresets';
 
 // The agent command as ct agent runs it: the state file in the env and the Claude Code hooks appended
 // A claude agent also gets its plan record and Claude Code's task tools (agent-plan.ts)
@@ -341,7 +348,7 @@ describe('ContainerCommand', () => {
   it('rejects unknown actions', async () => {
     await new ContainerCommand().execute('frobnicate', {});
     expect(errors).toEqual([
-      "✗ Unknown container action 'frobnicate'. Expected one of: start, shell, exec, agent, attach, open, forward, mcp, logs, list, stop, remove, prune, blueprint, file, token, cache",
+      "✗ Unknown container action 'frobnicate'. Expected one of: start, shell, exec, agent, attach, open, forward, mcp, refresh, logs, list, stop, remove, prune, blueprint, file, token, cache",
     ]);
     expect(process.exitCode).toBe(1);
   });
@@ -1523,13 +1530,51 @@ describe('ContainerCommand', () => {
       expect(start).toHaveBeenCalled();
     });
 
+    it("start runs the presets' host halves and starts one refresher when one asked to run again", async () => {
+      const global = path.join(tmp, 'global');
+      fs.mkdirSync(path.join(global, 'presets'), { recursive: true });
+      fs.writeFileSync(path.join(global, 'presets', 'demo.sh'), 'kunj_done 1');
+      fs.writeFileSync(path.join(global, 'presets', 'demo.host.sh'), 'true');
+      fs.writeFileSync(path.join(global, 'presets', 'plain.sh'), 'kunj_done 1');
+      const getGlobal = jest.requireMock<any>('../../lib/config').getGlobalKunjDir as jest.Mock;
+      getGlobal.mockReturnValue(global);
+      const savedHome = mockHome;
+      mockHome = tmp;
+      const spawn = jest.requireMock<any>('../../lib/container/autoforward').spawnDetached as jest.Mock;
+      spawn.mockClear();
+      spawn.mockReturnValue(process.pid);
+      const run = runHostPresets as jest.Mock;
+      run.mockClear();
+      run.mockResolvedValue({ delivered: ['demo: .demo/token'], failed: [], refreshInMs: 600_000 });
+      try {
+        backend.existing = [mainContainer('feat')];
+        (resolveBlueprint as jest.Mock).mockResolvedValue(resolved('{"tools":{"demo":"v1","plain":true}}'));
+        start.mockResolvedValue(created({ created: false }));
+        await new ContainerCommand().execute('start', 'feat', {});
+        // Only the presets with a host half, with the blueprint's values
+        expect(run).toHaveBeenCalledTimes(1);
+        expect((run.mock.calls[0][3] as Array<{ name: string; hostPath?: string }>).map(p => [p.name, p.hostPath])).toEqual([['demo', path.join(global, 'presets', 'demo.host.sh')]]);
+        expect(run.mock.calls[0][4]).toEqual({ demo: 'v1', plain: true });
+        expect(spawn.mock.calls.filter(c => (c[0] as string[])[1] === 'refresh')).toEqual([[['ct', 'refresh', 'feat', '--watch'], expect.stringMatching(/-refresh\.log$/)]]);
+        // A second start runs them again but finds the refresher registered
+        await new ContainerCommand().execute('start', 'feat', {});
+        expect(run).toHaveBeenCalledTimes(2);
+        expect(spawn.mock.calls.filter(c => (c[0] as string[])[1] === 'refresh')).toHaveLength(1);
+      } finally {
+        mockHome = savedHome;
+        getGlobal.mockReturnValue('/kunj');
+        spawn.mockReturnValue(4242);
+        run.mockResolvedValue({ delivered: [], failed: [] });
+      }
+    });
+
     it('resuming an existing container never builds a snapshot', async () => {
       backend.existing = [mainContainer('feat')];
       (resolveBlueprint as jest.Mock).mockResolvedValue(resolved());
       start.mockResolvedValue(created({ created: false }));
       await new ContainerCommand().execute('start', 'feat', {});
       expect(ensure).not.toHaveBeenCalled();
-      expect(resolveBlueprint).not.toHaveBeenCalled();
+      // (the command still resolves the blueprint after the start, for the presets' host halves)
       // Lifecycle resolves the blueprint itself (for maintain), the working tree first
       expect(start.mock.calls[0][1]).toMatchObject({ snapshotHandled: false, worktreeRoot: mockRoot });
       expect(start.mock.calls[0][1].blueprint).toBeUndefined();

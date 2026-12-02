@@ -158,7 +158,7 @@ export function spawnDetached(args: string[], logFile?: string): number {
 const MAX_LOG_BYTES = 1024 * 1024;
 
 /** ~/.kunj/logs/<container>-forward.log or -mcp.log: where a detached forwarder or bridge writes its output. */
-export function detachedLogFile(container: string, kind: 'forward' | 'mcp'): string {
+export function detachedLogFile(container: string, kind: 'forward' | 'mcp' | 'refresh'): string {
   return path.join(os.homedir(), '.kunj', 'logs', `${container}-${kind}.log`);
 }
 

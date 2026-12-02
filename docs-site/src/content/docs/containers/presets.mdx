@@ -34,6 +34,7 @@ They run in a fixed order whatever order you write them in: `apt` first, then th
 | `pnpm` | `"corepack"` (the version in `packageManager`) or `"9.12.0"` | pnpm through corepack. Needs Node with corepack. |
 | `bun` | `true` (latest) or `"1.2.5"` | Bun with its official installer, into `/usr/local`. Needs `unzip`: add `"apt": ["unzip"]` on the sandbox image. |
 | `playwright` | `true` (all browsers) or `"chromium"`, `"chromium firefox"` | Playwright's browsers and their system libraries, shared system-wide. Uses the `@playwright/test` version your `package.json` declares, so browsers match. Needs Node. |
+| `aws` | A profile of this computer's AWS config: `"dev-admin"`; `true` means `default` | AWS CLI v2 into `/usr/local`, and credentials for that profile minted on this computer at every start and before they expire (see [Host halves](#host-halves-credentials-from-this-computer)). Run `aws sso login` on this computer, never in the container. |
 | `supabase` | `"latest"` or `"2.20.5"` | The Supabase CLI into `/usr/local/bin`. `supabase start` needs Docker, which containers do not have; migrations, `db diff` and `gen types` against a remote project work. |
 
 ### Allowlist domains
@@ -52,6 +53,7 @@ allowed):
 | `bun` | `bun.sh`, `github.com`, `objects.githubusercontent.com` |
 | `playwright` | also `playwright.download.prss.microsoft.com`, `cdn.playwright.dev` |
 | `supabase` | `github.com`, `api.github.com`, `objects.githubusercontent.com` |
+| `aws` | `awscli.amazonaws.com`, then the AWS services your code calls (`sts`, `s3`, `kms`, `bedrock-runtime` in your region) |
 | `yarn`, `pnpm` | Nothing extra: corepack downloads from `registry.npmjs.org` |
 
 ## Writing your own preset
@@ -174,3 +176,33 @@ The variable is then set in the snapshot image and in every login shell, so `set
 An unknown preset name stops the start or snapshot with an error that lists the three directories
 kunj searched.
 </Aside>
+
+## Host halves: credentials from this computer
+
+A preset installs into the snapshot, once, inside the sandbox. Some tools also need something only
+this computer has, such as short-lived credentials from your own login. A preset can therefore have a
+**host half**, `<name>.host.sh` beside `<name>.sh`, which kunj runs **on this computer**:
+
+- at every `kunj ct start` (a running container included) and `kunj ct agent`;
+- again before what it made expires, from a background `kunj ct refresh --watch` that kunj starts and
+  that ends when the container stops;
+- on demand with `kunj ct refresh [branch]`.
+
+It gets `KUNJ_TOOL_NAME`, `KUNJ_TOOL_VERSION` (the blueprint value), `KUNJ_TOOL_USER`,
+`KUNJ_CONTAINER_HOME` and `KUNJ_HOST_OUT`, a private temporary folder. Every file it writes there is
+copied to the same path under the container user's home, readable only by that user. A file named
+`.kunj-refresh` is not copied: it holds the seconds until the next run, or an ISO time at which what it
+made expires (kunj runs it again ten minutes before). A host half that fails is a warning, never a
+failed start, and nothing it makes ever goes into a snapshot, a command line or `--json` output.
+
+:::caution
+A host half runs outside the sandbox, with your login. kunj only takes host halves from
+`~/.kunj/presets/` and its own presets, never from the repository's `.kunj/presets/`, which any branch
+can change.
+:::
+
+The built-in `aws` preset is the example: `aws.host.sh` runs `aws configure export-credentials` for the
+profile and writes `~/.aws/kunj/<profile>.json` and a `~/.aws/kunj/config` whose `default` and
+`profile <profile>` read it through `credential_process`. The container half points `AWS_CONFIG_FILE`
+there, so the CLI and the SDKs pick up refreshed credentials, in a running agent too.
+

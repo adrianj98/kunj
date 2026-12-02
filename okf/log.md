@@ -201,3 +201,4 @@
 - Workspace app: Changes and Files columns follow worktree file edits (FSEvents watcher); Files tree colours branch changes. Page updated: apps/workspace-app.md.
 - Overview: hover cards (kunj `detail` lines), clear branch-change and handoff labels, stacked fan-out subagents. Page updated: apps/workspace-app.md.
 - Remote parity gap analysis (docs/specs/remote-parity.md), alertd-core as the example; no code changed. Page updated: none.
+- Preset host halves (`<name>.host.sh`, run on the laptop, files delivered to the container home, refreshed) and the built-in `aws` preset. Page updated: containers/presets.md.
