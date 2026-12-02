@@ -1285,7 +1285,9 @@ export class ContainerCommand extends BaseCommand {
       presets = (await resolvePresets(orderTools(tools), { repoRoot, globalKunjDir: getGlobalKunjDir(), warn: this.warn })).filter(p => p.hostPath);
     } catch (err) {
       this.warn(`Could not run the presets' host halves: ${err instanceof Error ? err.message : String(err)}`);
-      return undefined;
+      // The refresher tries again later rather than ending: one failed blueprint read must not leave
+      // credentials to expire
+      return self ? { delivered: [], failed: ['blueprint'], refreshInMs: 5 * MIN_REFRESH_MS } : undefined;
     }
     if (!presets.length) return undefined;
     const result = await runHostPresets(ctx.backend, main.id, this.userOf(main), presets, tools, this.warn);

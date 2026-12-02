@@ -64,6 +64,10 @@ file is picked up by a process that is already running, the agent's included.
   `ct refresh --watch` when a host half asked to be refreshed and none is registered for that container
   (`~/.kunj/container-refreshers.json`, `pidRegistry`). `--remote` is passed on, so it works for
   remote boxes and cloud machines: the laptop mints, the files go through the backend.
+- The refresher does not end on an error of its own (a blueprint that cannot be read for a moment): it
+  tries again in 5 minutes. Known and accepted: two starts at the same moment can race on the registry
+  and leave two refreshers (credentials minted twice, nothing worse), and a start mints once and the
+  refresher it spawns mints again at once.
 - Host halves run after the container is up: a blueprint `setup` or `maintain` step, or a create hook,
   does not have their files yet on a new container.
 - A refresh that fails (the SSO session itself expired) warns once in the refresher's log and tries again
