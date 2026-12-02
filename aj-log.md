@@ -10,6 +10,7 @@ clickable in the workspace app's agent tabs. tmux strips OSC 8 unless the client
 - `agentArgv()` (host agent and shell sessions) starts tmux with `-u -T hyperlinks`.
 - Container agent, shell and attach go through `tmuxClientArgv()`: an `sh` script that adds
   `-T hyperlinks` only when the image's tmux is 3.2 or newer.
+- The version check also treats `tmux next-1.x … next-3.1` dev builds as too old (review finding).
 - Tests updated; spec note in docs/specs/tmux-sessions.md#links.
 
 ## 2026-12-01 — Files column browses the disk, not git

@@ -248,7 +248,7 @@ export function agentArgv(name: string, cwd: string, command: string | string[],
 
 // A tmux client in a container: `-T hyperlinks` (see agentArgv) only where the image's tmux is 3.2 or
 // newer, because an older one refuses the flag. The version is read in the container, by sh.
-export const TMUX_CLIENT_SCRIPT = 'case "$(tmux -V 2>/dev/null)" in "tmux 1."*|"tmux 2."*|"tmux 3.0"*|"tmux 3.1"*) exec tmux -u "$@";; *) exec tmux -u -T hyperlinks "$@";; esac';
+export const TMUX_CLIENT_SCRIPT = 'case "$(tmux -V 2>/dev/null)" in "tmux "1.*|"tmux "2.*|"tmux "3.[01]*|"tmux next-"[12].*|"tmux next-"3.[01]*) exec tmux -u "$@";; *) exec tmux -u -T hyperlinks "$@";; esac';
 export function tmuxClientArgv(args: string[]): string[] {
   return ['sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', ...args];
 }
