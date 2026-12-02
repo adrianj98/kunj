@@ -68,7 +68,7 @@ import {
   stopContainer,
 } from '../lib/container/lifecycle';
 import { CONTAINER_AGENT_COMMAND_DEFAULT } from '../lib/container/defaults';
-import { CONTAINER_AGENT_STATE_FILE, agentArgv, checkShellSessionId, isClaudeCommand, withAgentHooks } from '../lib/agent-session';
+import { CONTAINER_AGENT_STATE_FILE, agentArgv, checkShellSessionId, isClaudeCommand, tmuxClientArgv, withAgentHooks } from '../lib/agent-session';
 import { CONTAINER_AGENT_PLAN_FILE, CONTAINER_PLAN_SCRIPT, PLAN_ENV, parseContainerPlans, reducePlan } from '../lib/agent-plan';
 import { parseOrigin, stripUserinfo } from '../lib/container/seed';
 import { BLUEPRINT_PATH, Blueprint, ResolvedBlueprint, SANDBOX_IMAGE_KEYWORD, ToolValue, parseBlueprint, resolveBlueprint } from '../lib/container/blueprint';
@@ -833,7 +833,7 @@ export class ContainerCommand extends BaseCommand {
     let argv = ['sh', '-lc', SHELL];
     if (id !== undefined && ctx.config.agent?.tmux !== false) {
       const probe = await ctx.backend.exec(main.id, ['sh', '-c', 'command -v tmux'], { user });
-      if (probe.exitCode === 0) argv = agentArgv(`sh-${id}`, WORKSPACE, argv, {}, { status: ctx.config.agent?.tmuxStatus === true });
+      if (probe.exitCode === 0) argv = agentArgv(`sh-${id}`, WORKSPACE, argv, {}, { status: ctx.config.agent?.tmuxStatus === true, container: true });
     }
     const r = await ctx.backend.exec(main.id, argv, this.interactive(main, id !== undefined || !!process.stdin.isTTY));
     process.exitCode = r.exitCode;
@@ -908,11 +908,11 @@ export class ContainerCommand extends BaseCommand {
       this.warn('tmux is not installed in the container; running the agent directly (it stops when you leave)');
     }
     // tmux runs a single command argument through the shell, so the setting keeps its quoting
-    // -u: UTF-8 even when the image has no locale, so box-drawing glyphs render
+    // -u: UTF-8 even when the image has no locale, so box-drawing glyphs render; -T hyperlinks where tmux has it (tmuxClientArgv)
     // window-size latest: an IDE terminal and a CLI one attached together follow the one used last, not the smaller
     // status off unless agent.tmuxStatus (see agentArgv)
     const argv = probe.exitCode === 0
-      ? ['tmux', '-u', 'new-session', '-A', '-s', session, command, ';', 'set-option', '-t', session, 'window-size', 'latest', ';', 'set-option', '-t', session, 'status', ctx.config.agent?.tmuxStatus === true ? 'on' : 'off']
+      ? tmuxClientArgv(['new-session', '-A', '-s', session, command, ';', 'set-option', '-t', session, 'window-size', 'latest', ';', 'set-option', '-t', session, 'status', ctx.config.agent?.tmuxStatus === true ? 'on' : 'off'])
       : ['sh', '-lc', command];
     const r = await ctx.backend.exec(main.id, argv, this.interactive(main, true));
     process.exitCode = r.exitCode;
@@ -969,7 +969,7 @@ export class ContainerCommand extends BaseCommand {
     if (ctx.config.agent?.tmux === false && !(await this.agentSessionRunning(ctx, main.id, this.userOf(main) || undefined, session))) {
       throw new ContainerError(`No agent session to attach to: agent.tmux is off, so kunj ct agent runs the agent in the terminal that started it. To use tmux, run kunj config --set agent.tmux=true --global.`);
     }
-    const r = await ctx.backend.exec(main.id, ['tmux', '-u', 'attach', '-t', session], this.interactive(main, true));
+    const r = await ctx.backend.exec(main.id, tmuxClientArgv(['attach', '-t', session]), this.interactive(main, true));
     if (r.exitCode !== 0) throw new ContainerError(`No agent session ${session} in the container for ${branch}. Start one with kunj ct agent ${branch}${options.session !== undefined ? ` --session ${options.session}` : ''}.`);
   }
 

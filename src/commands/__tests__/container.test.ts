@@ -178,7 +178,7 @@ import * as path from 'path';
 import { Command } from 'commander';
 import { ContainerCommand, agentCommandLine, fleetTimeouts } from '../container';
 import { readRemotes } from '../../lib/remotes';
-import { CONTAINER_AGENT_STATE_FILE, inDirectory, withAgentHooks } from '../../lib/agent-session';
+import { CONTAINER_AGENT_STATE_FILE, inDirectory, TMUX_CLIENT_SCRIPT, withAgentHooks } from '../../lib/agent-session';
 
 // The agent command as ct agent runs it: the state file in the env and the Claude Code hooks appended
 // A claude agent also gets its plan record and Claude Code's task tools (agent-plan.ts)
@@ -380,7 +380,7 @@ describe('ContainerCommand', () => {
     expect(cmds).toEqual([
       ['sh', '-c', 'command -v tmux'],
       [
-        'tmux', '-u', 'new-session', '-A', '-s', 'agent', agentShell(`claude --append-system-prompt "be brief" 'it'\\''s'`),
+        'sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', 'new-session', '-A', '-s', 'agent', agentShell(`claude --append-system-prompt "be brief" 'it'\\''s'`),
         ';', 'set-option', '-t', 'agent', 'window-size', 'latest', ';', 'set-option', '-t', 'agent', 'status', 'off',
       ],
     ]);
@@ -403,7 +403,7 @@ describe('ContainerCommand', () => {
       expect(execs.map(c => c[1])).toEqual([
         ['sh', '-c', 'command -v tmux'],
         [
-          'tmux', '-u', 'new-session', '-A', '-s', 'sh-tab1', '-c', '/workspace', ...inDirectory('/workspace', ['sh', '-lc', SH]),
+          'sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', 'new-session', '-A', '-s', 'sh-tab1', '-c', '/workspace', ...inDirectory('/workspace', ['sh', '-lc', SH]),
           ';', 'set-option', '-t', 'sh-tab1', 'window-size', 'latest', ';', 'set-option', '-t', 'sh-tab1', 'status', 'off',
         ],
       ]);
@@ -499,7 +499,7 @@ describe('ContainerCommand', () => {
       backend.existing = [mainContainer('feat')];
       await new ContainerCommand().execute('agent', 'feat', [], { session: 'two' } as any);
       expect(backend.callsOf('exec').pop()![1]).toEqual([
-        'tmux', '-u', 'new-session', '-A', '-s', 'agent-two', shellTwo(agentCommandLine(undefined, [])),
+        'sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', 'new-session', '-A', '-s', 'agent-two', shellTwo(agentCommandLine(undefined, [])),
         ';', 'set-option', '-t', 'agent-two', 'window-size', 'latest', ';', 'set-option', '-t', 'agent-two', 'status', 'off',
       ]);
     });
@@ -569,7 +569,7 @@ describe('ContainerCommand', () => {
     it('attach --session attaches agent-<id>', async () => {
       backend.existing = [mainContainer('feat')];
       await new ContainerCommand().execute('attach', 'feat', { session: 'two' } as any);
-      expect(backend.callsOf('exec').pop()![1]).toEqual(['tmux', '-u', 'attach', '-t', 'agent-two']);
+      expect(backend.callsOf('exec').pop()![1]).toEqual(['sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', 'attach', '-t', 'agent-two']);
     });
   });
 
@@ -587,7 +587,7 @@ describe('ContainerCommand', () => {
     cfg.mockResolvedValueOnce({ agent: { tmux: false } });
     await new ContainerCommand().execute('agent', 'feat', [], {});
     const last = backend.callsOf('exec').map(c => c[1] as string[]).pop()!;
-    expect(last.slice(0, 6)).toEqual(['tmux', '-u', 'new-session', '-A', '-s', 'agent']);
+    expect(last.slice(0, 8)).toEqual(['sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', 'new-session', '-A', '-s', 'agent']);
   });
 
   it('attach with agent.tmux false and no session explains that the agent cannot be reattached', async () => {
@@ -659,7 +659,7 @@ describe('ContainerCommand', () => {
       await new ContainerCommand().execute('agent', 'feat', [], {});
       expect(spawnDetached).not.toHaveBeenCalled();
       expect(logSpy.mock.calls.map(c => String(c[0])).join('\n')).toMatch(/Not forwarding ports: The network helper of feat is not running/);
-      expect(backend.callsOf('exec').map(c => (c[1] as string[])[0])).toEqual(['sh', 'tmux']);
+      expect(backend.callsOf('exec').map(c => (c[1] as string[]).includes(TMUX_CLIENT_SCRIPT) ? 'tmux' : (c[1] as string[])[0])).toEqual(['sh', 'tmux']);
     });
 
     it('agent warns and starts no forwarder when the network helper has no socat', async () => {
@@ -676,7 +676,7 @@ describe('ContainerCommand', () => {
         throw new Error('Could not start the background forwarder');
       });
       await new ContainerCommand().execute('agent', 'feat', [], {});
-      expect(backend.callsOf('exec').map(c => (c[1] as string[])[0])).toEqual(['sh', 'sh', 'tmux']);
+      expect(backend.callsOf('exec').map(c => (c[1] as string[]).includes(TMUX_CLIENT_SCRIPT) ? 'tmux' : (c[1] as string[])[0])).toEqual(['sh', 'sh', 'tmux']);
     });
 
     it('forward --auto --detach prints the pid as JSON and registers it', async () => {
@@ -820,7 +820,7 @@ describe('ContainerCommand', () => {
       expect(spawnDetached).toHaveBeenCalledWith(['ct', 'mcp', 'feat', '--context', 'colima'], path.join(os.homedir(), '.kunj', 'logs', `${NAME}-mcp.log`));
       expect(mockBridges).toEqual([{ pid: 4242, container: NAME, name: 'chrome' }]);
       // the agent itself still runs
-      expect(backend.callsOf('exec').map(c => (c[1] as string[])[0])).toEqual(['sh', 'tmux']);
+      expect(backend.callsOf('exec').map(c => (c[1] as string[]).includes(TMUX_CLIENT_SCRIPT) ? 'tmux' : (c[1] as string[])[0])).toEqual(['sh', 'tmux']);
     });
 
     it('agent starts none when a bridge already runs for the container', async () => {
@@ -1793,7 +1793,7 @@ describe('ContainerCommand', () => {
       })();
       await new ContainerCommand().execute('agent', 'feat', { remote: 'box' });
       await ended;
-      expect(h.fake.ttySessions[0].cmd[0]).toBe('tmux');
+      expect(h.fake.ttySessions[0].cmd.slice(2, 4)).toEqual([TMUX_CLIENT_SCRIPT, 'tmux']);
       const spawned = (autoforward.spawnDetached as jest.Mock).mock.calls.map(c => c[0] as string[]);
       expect(spawned.some(args => args[0] === 'ct' && args[1] === 'forward' && args.includes('--remote') && args.includes('box'))).toBe(true);
     });

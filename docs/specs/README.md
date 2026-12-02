@@ -13,6 +13,7 @@ page only says where each thing stands.
 
 | File | Covers | State |
 | --- | --- | --- |
+| Links in agent and shell tabs are clickable: kunj's tmux clients pass OSC 8 hyperlinks (`-T hyperlinks`; containers only on tmux 3.2+) | [tmux-sessions.md](tmux-sessions.md#links) | this commit |
 | [container-system.md](container-system.md) | Umbrella for `kunj ct`: status of every container feature, invariants, secrets design, code map, roadmap | — |
 | [branch-containers.md](branch-containers.md) | Phase 1: isolation, names and labels, image, start/resume/remove, network helper and firewall, credentials, forwarding, hooks, `list --json` | Shipped |
 | [blueprints.md](blueprints.md) | `.kunj/blueprint.json`, presets, `init`, snapshots built by `start`, host-made bundles | Shipped |

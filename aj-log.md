@@ -2,6 +2,16 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-02 — Clickable links through kunj's tmux sessions
+
+Why: markdown links in Claude Code replies (prismantis draws them as OSC 8 hyperlinks) were not
+clickable in the workspace app's agent tabs. tmux strips OSC 8 unless the client has the
+`hyperlinks` terminal feature, which `xterm-256color` lacks by default.
+- `agentArgv()` (host agent and shell sessions) starts tmux with `-u -T hyperlinks`.
+- Container agent, shell and attach go through `tmuxClientArgv()`: an `sh` script that adds
+  `-T hyperlinks` only when the image's tmux is 3.2 or newer.
+- Tests updated; spec note in docs/specs/tmux-sessions.md#links.
+
 ## 2026-12-01 — Files column browses the disk, not git
 
 Why: folders git reports as one entry could not be browsed: ignored folders (`node_modules`,

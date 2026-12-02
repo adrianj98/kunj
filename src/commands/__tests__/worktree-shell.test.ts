@@ -109,7 +109,7 @@ test('--session: new-session -A in the worktree, no KUNJ_ agent variables, TMUX 
   await new WorktreeCommand().execute('shell', 'feature-a', { session: 'tab1' } as any);
   const [argv, cwd, env] = run.mock.calls[0];
   expect(argv).toEqual([
-    'tmux', '-u', 'new-session', '-A', '-s', session, '-c', '/wt/feature-a', ...inDirectory('/wt/feature-a', hostRunArgv('feature-a', ['/bin/zsh', '-l'])),
+    'tmux', '-u', '-T', 'hyperlinks', 'new-session', '-A', '-s', session, '-c', '/wt/feature-a', ...inDirectory('/wt/feature-a', hostRunArgv('feature-a', ['/bin/zsh', '-l'])),
     ';', 'set-option', '-t', session, 'window-size', 'latest', ';', 'set-option', '-t', session, 'status', 'off',
     ';', 'set-option', '-t', session, '@kunj_worktree', '/wt/feature-a',
   ]);

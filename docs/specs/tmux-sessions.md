@@ -22,6 +22,7 @@ each, its CPU and memory, and whether it is orphaned, so stray sessions can be f
 | `kunj agent saved` / `forget` (`AgentSavedJson`, `AgentForgetJson`); workspace app Resume Agent… (⌘⇧R, sidebar row menu), exited agent tabs say so | Shipped |
 | Idle suspend: an agent waiting longer than `agent.suspendAfterMinutes` (60) ends; its next start resumes it | Shipped |
 | Resuming container agents | Not done |
+| Clickable links: tmux clients start with `-T hyperlinks` (in a container only on tmux 3.2+, `tmuxClientArgv()`) | Shipped |
 
 ## Why
 
@@ -193,3 +194,12 @@ show none and it retries once a minute.
 | src/lib/json-types.ts | `SessionsJson`, `TmuxSessionJson`, `SessionAttachJson`, `SessionsKillJson` |
 | workspace-app/…/Sessions/SessionsWindow.swift | the window |
 | workspace-app/…/KunjWorkspaceCore/Sessions/Sessions.swift | decoding, kill arguments, display text |
+
+## Links
+
+tmux drops OSC 8 hyperlinks unless the attaching client has the `hyperlinks` terminal feature, and
+the defaults for `xterm-256color` (the workspace app's terminal) do not include it. So a markdown
+link in Claude Code's reply (drawn by a renderer such as prismantis) showed as plain text. Every
+tmux client kunj starts on the host passes `-T hyperlinks` (tmux 3.2+, which the host already needs
+for `new-session -e`). In a container the image's tmux may be older, so `tmuxClientArgv()` runs tmux
+through a short `sh` script that adds the flag only when `tmux -V` is 3.2 or newer.

@@ -8,7 +8,7 @@ import { installSkill } from '../skills';
 describe('kunj agent start --detach / --open-in-app / --prompt-file', () => {
   it('detach starts with -d, never -A, and open-in-app sets @kunj_open', () => {
     const argv = agentArgv('kunj-a-b-123456-a-handoff', '/w', ['sh'], {}, { detach: true, openInApp: true, worktree: '/w' });
-    expect(argv.slice(0, 4)).toEqual(['tmux', '-u', 'new-session', '-d']);
+    expect(argv.slice(0, 6)).toEqual(['tmux', '-u', '-T', 'hyperlinks', 'new-session', '-d']);
     expect(argv).not.toContain('-A');
     expect(argv.join(' ')).toContain('set-option -t kunj-a-b-123456-a-handoff @kunj_open app');
     expect(agentArgv('s', '/w', ['sh'], {})).toContain('-A');

@@ -35,7 +35,7 @@ test('agentRunning is null without tmux', () => {
 
 test('agentArgv attaches or creates, passes the env with -e and sets window-size latest', () => {
   expect(agentArgv('kunj-x', '/wt', 'claude', { KUNJ_BRANCH: 'a b', KUNJ_REPO: 'app' })).toEqual([
-    'tmux', '-u', 'new-session', '-A', '-s', 'kunj-x', '-c', '/wt',
+    'tmux', '-u', '-T', 'hyperlinks', 'new-session', '-A', '-s', 'kunj-x', '-c', '/wt',
     '-e', 'KUNJ_BRANCH=a b', '-e', 'KUNJ_REPO=app',
     "cd '/wt' && claude", ';', 'set-option', '-t', 'kunj-x', 'window-size', 'latest', ';', 'set-option', '-t', 'kunj-x', 'status', 'off',
   ]);
@@ -172,7 +172,7 @@ describe('shell sessions', () => {
 
   test('shellArgv runs the login shell in the worktree, no -e variables, status off unless asked', () => {
     expect(shellArgv('kunjsh-x-sh-1', '/wt', '/bin/zsh')).toEqual([
-      'tmux', '-u', 'new-session', '-A', '-s', 'kunjsh-x-sh-1', '-c', '/wt', ...inDirectory('/wt', ['/bin/zsh', '-l']),
+      'tmux', '-u', '-T', 'hyperlinks', 'new-session', '-A', '-s', 'kunjsh-x-sh-1', '-c', '/wt', ...inDirectory('/wt', ['/bin/zsh', '-l']),
       ';', 'set-option', '-t', 'kunjsh-x-sh-1', 'window-size', 'latest', ';', 'set-option', '-t', 'kunjsh-x-sh-1', 'status', 'off',
     ]);
     expect(shellArgv('s', '/wt', 'sh', { status: true }).slice(-2)).toEqual(['status', 'on']);
@@ -271,7 +271,7 @@ describe('kunjSelf and hostRunArgv', () => {
     process.argv[1] = '/k/dist/index.js';
     const argv = agentArgv('kunj-x', '/wt', hostRunArgv('feature/x', ['/bin/zsh', '-lc', 'claude']), { KUNJ_BRANCH: 'feature/x' });
     expect(argv).toEqual([
-      'tmux', '-u', 'new-session', '-A', '-s', 'kunj-x', '-c', '/wt', '-e', 'KUNJ_BRANCH=feature/x',
+      'tmux', '-u', '-T', 'hyperlinks', 'new-session', '-A', '-s', 'kunj-x', '-c', '/wt', '-e', 'KUNJ_BRANCH=feature/x',
       ...inDirectory('/wt', ['/bin/sh', '-c', HOST_RUN_SCRIPT, 'kunj-run', process.execPath, '/k/dist/index.js', 'feature/x', '/bin/zsh', '-lc', 'claude']),
       ';', 'set-option', '-t', 'kunj-x', 'window-size', 'latest', ';', 'set-option', '-t', 'kunj-x', 'status', 'off',
     ]);

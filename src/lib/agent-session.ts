@@ -222,7 +222,9 @@ export function agentRunning(sessions: string[] | null, name: string): boolean |
   return sessions === null ? null : sessions.includes(name);
 }
 
-// -u: UTF-8 even without a locale. window-size latest: the size follows the client that attached last.
+// -u: UTF-8 even without a locale. -T hyperlinks (tmux 3.2+, like -e): the attaching client passes OSC 8
+// links through (Claude Code's markdown links, prismantis); tmux strips them from a terminal whose
+// terminal-features lack `hyperlinks`, which xterm-256color's defaults do. window-size latest: the size follows the client that attached last.
 // status off (agent.tmuxStatus turns it on): no tmux status line in kunj's sessions; the workspace app and the terminal show the
 // session already, and the line costs the agent a row. Set on every start, so reattaching applies it.
 // tmux runs a single command argument through the shell, so the setting keeps its quoting.
@@ -233,13 +235,22 @@ export function agentRunning(sessions: string[] | null, name: string): boolean |
 // `kunj sessions` finds its worktree whatever branch it has checked out since.
 // `detach` starts the session without attaching (`-d` for `-A`: the caller made sure it does not run);
 // `openInApp` sets @kunj_open (SESSION_OPEN_OPTION) so the workspace app opens a tab for it.
-export function agentArgv(name: string, cwd: string, command: string | string[], env: Record<string, string>, opts: { status?: boolean; worktree?: string; detach?: boolean; openInApp?: boolean } = {}): string[] {
+export function agentArgv(name: string, cwd: string, command: string | string[], env: Record<string, string>, opts: { status?: boolean; worktree?: string; detach?: boolean; openInApp?: boolean; container?: boolean } = {}): string[] {
   const vars = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   const tag = [
     ...(opts.worktree ? [';', 'set-option', '-t', name, SESSION_WORKTREE_OPTION, opts.worktree] : []),
     ...(opts.openInApp ? [';', 'set-option', '-t', name, SESSION_OPEN_OPTION, 'app'] : []),
   ];
-  return ['tmux', '-u', 'new-session', opts.detach ? '-d' : '-A', '-s', name, '-c', cwd, ...vars, ...inDirectory(cwd, command), ';', 'set-option', '-t', name, 'window-size', 'latest', ';', 'set-option', '-t', name, 'status', opts.status ? 'on' : 'off', ...tag];
+  const args = ['new-session', opts.detach ? '-d' : '-A', '-s', name, '-c', cwd, ...vars, ...inDirectory(cwd, command), ';', 'set-option', '-t', name, 'window-size', 'latest', ';', 'set-option', '-t', name, 'status', opts.status ? 'on' : 'off', ...tag];
+  // `container`: the image's tmux may predate -T (tmuxClientArgv)
+  return opts.container ? tmuxClientArgv(args) : ['tmux', '-u', '-T', 'hyperlinks', ...args];
+}
+
+// A tmux client in a container: `-T hyperlinks` (see agentArgv) only where the image's tmux is 3.2 or
+// newer, because an older one refuses the flag. The version is read in the container, by sh.
+export const TMUX_CLIENT_SCRIPT = 'case "$(tmux -V 2>/dev/null)" in "tmux 1."*|"tmux 2."*|"tmux 3.0"*|"tmux 3.1"*) exec tmux -u "$@";; *) exec tmux -u -T hyperlinks "$@";; esac';
+export function tmuxClientArgv(args: string[]): string[] {
+  return ['sh', '-c', TMUX_CLIENT_SCRIPT, 'tmux', ...args];
 }
 
 // `command` with an explicit cd to `cwd` first. A tmux server whose own directory was deleted (it
