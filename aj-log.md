@@ -2,6 +2,17 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-02 — Services on localhost in branch containers (remote parity G2)
+
+Why: alertd-core's committed `.env` says `POSTGRES_HOST=localhost`; in a container the database is
+the `db` service, so nothing answered on localhost.
+- The network helper (shares the branch container's network namespace, has socat) listens on
+  `127.0.0.1:<port>` and `[::1]:<port>` for every service with a `port`, before READY.
+- New service key `localhost` (default on; `false` for a port the app binds), recorded in the
+  service labels so a resume rebuilds the list.
+- `forward --auto` ignores those ports, so the branch's database never lands on the laptop's 5432.
+- firewall.sh changed, so the helper image is rebuilt and running helpers are replaced on next start.
+
 ## 2026-12-02 — Preset host halves and the aws preset (remote parity G1)
 
 Why: alertd-core cannot start in a container without AWS credentials (SOPS config, Bedrock), and

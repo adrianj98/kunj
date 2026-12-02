@@ -13,6 +13,7 @@
 #                        With it, origin's addresses are reachable on that port even when they are
 #                        private or the Docker host (a self-hosted origin), in both modes
 #   KUNJ_FW_SUBNET       the branch network's subnet; detected from eth0 when empty
+#   KUNJ_LOCAL_PORTS     "<port>=<service>:<port> ..." listened for on localhost (services)
 #
 # Prints READY and creates /tmp/kunj-ready once the rules are in place, then keeps running
 # (re-resolving the allowlist every 5 minutes, since CDN addresses rotate).
@@ -345,6 +346,24 @@ if [ "$MODE" = allowlist ]; then
     fi
   fi
 fi
+
+# --- Services on localhost ------------------------------------------------------------------
+# KUNJ_LOCAL_PORTS="<port>=<service>:<port> ...": the branch container shares this network namespace,
+# so a listener here on loopback is its localhost:<port>, as the service is on the laptop. Started
+# before READY, so nothing in the main container runs before they exist. A listener that cannot bind
+# (the app holds the port: set the service's "localhost": false) exits quietly.
+set -f
+for m in ${KUNJ_LOCAL_PORTS:-}; do
+  lp=${m%%=*}
+  dst=${m#*=}
+  case "$lp" in '' | *[!0-9]*) log "skipping local port '$m'"; continue ;; esac
+  case "$dst" in '' | *[!A-Za-z0-9.:-]*) log "skipping local port '$m'"; continue ;; esac
+  socat "TCP4-LISTEN:$lp,bind=127.0.0.1,fork,reuseaddr" "TCP:$dst" >/dev/null 2>&1 &
+  # ::1 when the namespace has IPv6 (Node may resolve localhost to it first); harmless when not
+  socat "TCP6-LISTEN:$lp,bind=[::1],fork,reuseaddr,ipv6only=1" "TCP:$dst" >/dev/null 2>&1 &
+  log "localhost:$lp → $dst"
+done
+set +f
 
 touch /tmp/kunj-ready
 echo READY

@@ -14,7 +14,7 @@ import { DEVCONTAINER_PATHS, DevcontainerSpec, parseDevcontainer } from './devco
 import { Blueprint, ResolvedBlueprint, SANDBOX_IMAGE_KEYWORD, SEED_DIR, computeBlueprintHash, resolveBlueprint } from './blueprint';
 import { Preset, orderTools, resolvePresets } from './presets';
 import { FoundSnapshot, findSnapshot, maintain, provisionNew } from './provision';
-import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, findServices, pidsLimitOf, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
+import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, findServices, localPortsEnv, pidsLimitOf, recordedLocalServices, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
 import { SEED_MARKER, hostGitIdentity, inspectOrigin, originPort, pushBranch, refExistsOnOrigin, seedScript } from './seed';
 import {
   CLAUDE_AUTH_KEYS,
@@ -421,11 +421,14 @@ function helperEnv(
   options: StartOptions,
   origin: { originUrl: string; originHost: string },
   env: Record<string, string>,
-  dind: boolean
+  dind: boolean,
+  localPorts = ''
 ): Record<string, string> {
   const bedrockRegion = truthy(env.CLAUDE_CODE_USE_BEDROCK) ? env.AWS_REGION || env.AWS_DEFAULT_REGION : undefined;
   // The port lets the allowlist check reach origin wherever it listens (git://, https on :8443, ssh on :2222)
-  return firewallEnv(options.config.container, '', origin.originHost, bedrockRegion, originPort(origin.originUrl), dind ? DIND_DOMAINS : []);
+  const fw = firewallEnv(options.config.container, '', origin.originHost, bedrockRegion, originPort(origin.originUrl), dind ? DIND_DOMAINS : []);
+  // The helper listens on localhost:<port> for each service (remote-parity.md G2)
+  return localPorts ? { ...fw, KUNJ_LOCAL_PORTS: localPorts } : fw;
 }
 
 function helperSpec(
@@ -946,7 +949,7 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
   const home = homeFor(source);
   const publish = await mapPorts(requestedPorts(options, source.spec));
   const firewall = firewallMode(cfg);
-  const fwEnv = helperEnv(options, origin, env, dind !== 'off');
+  const fwEnv = helperEnv(options, origin, env, dind !== 'off', localPortsEnv(services));
   // What this run created, and so what a failure removes. Volumes kept by `remove --keep-volumes`
   // existed before and are never removed here.
   const created: { containers: string[]; volumes: string[]; networks: string[] } = { containers: [], volumes: [], networks: [] };
@@ -1334,7 +1337,8 @@ async function resume(
 
     if (mainWasRunning) stopHelperUsers(main, warn, options.registryFiles);
     helperStep = true;
-    await bringUp(backend, names, main, helperEnv(options, origin, env, dind !== 'off'), options.kunjVersion, warn, state);
+    const localPorts = localPortsEnv([...recordedLocalServices(services), ...(declared ?? []).filter(d => !services.some(c => c.labels[LABEL.service] === d.name))]);
+    await bringUp(backend, names, main, helperEnv(options, origin, env, dind !== 'off', localPorts), options.kunjVersion, warn, state);
     ready = true;
     // A running container whose helper was only out of date: nothing else to do
     if (mainWasRunning && helperRunning) {

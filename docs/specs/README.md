@@ -13,6 +13,7 @@ page only says where each thing stands.
 
 | File | Covers | State |
 | --- | --- | --- |
+| Services on the branch container's `localhost:<port>` (socat listeners in the network helper, `"localhost": false` opts out, ignored by `forward --auto`): the laptop's `.env` works unchanged (remote parity G2) | [remote-parity.md](remote-parity.md#g2-services-on-localhost) | this commit |
 | Preset host halves: `<name>.host.sh` runs on the laptop at `ct start`/`ct agent` and from a detached `ct refresh --watch`, delivering private files to the container user's home; built-in `aws` preset mints credentials from the laptop's AWS login (remote parity G1) | [preset-host-half.md](preset-host-half.md) | this commit |
 | Links in agent and shell tabs are clickable: kunj's tmux clients pass OSC 8 hyperlinks (`-T hyperlinks`; containers only on tmux 3.2+) | [tmux-sessions.md](tmux-sessions.md#links) | this commit |
 | [container-system.md](container-system.md) | Umbrella for `kunj ct`: status of every container feature, invariants, secrets design, code map, roadmap | — |

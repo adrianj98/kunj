@@ -37,7 +37,8 @@ with the same shape:
 | `image` | Required. The image to run. |
 | `env` | Its environment: only these variables, nothing from your shell or `container.env`. |
 | `command` | Arguments that replace the image's command (an array of strings). |
-| `port` | The port it listens on; shown by `kunj ct list`. |
+| `port` | The port it listens on; shown by `kunj ct list`. The branch container also reaches it at `localhost:<port>` (see below). |
+| `localhost` | `false` turns off the `localhost:<port>` listener, for a port the app itself binds. Default `true`. |
 | `healthcheck` | A command run with `sh -c` inside the service; the start waits until it succeeds. |
 | `volumes` | `{ "name": "/path/in/container" }`. Named volumes only, one per branch; host paths are rejected. |
 | `dependsOn` | Services started (and healthy) before this one. A cycle is an error. |
@@ -89,6 +90,17 @@ kunj ct forward feature/search postgres:5432   # localhost:5432 → the service
 ```
 
 `kunj ct list --json` gives each container a `services` array of `{ name, state, port }`.
+
+## On localhost, as on your computer
+
+A service is a separate container, reached by name (`postgres:5432`). Code and config written for
+your computer usually say `localhost:5432`, so for every service with a `port` the branch container
+also gets a listener on `localhost:<port>` (IPv4 and IPv6) that leads to the service: the same
+`.env` works in both places. The network helper runs these listeners, so the branch container gains
+no capability, and `forward --auto` does not forward these ports to your computer (use
+`kunj ct forward <branch> postgres:5432` when you want the database on your own `localhost`).
+
+If the app itself listens on a service's port, set `"localhost": false` on that service.
 
 ## What a service gets
 

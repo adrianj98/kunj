@@ -4,7 +4,7 @@ title: Sidecar Services
 description: Postgres, Redis and other service containers started next to a branch container on its own network, reachable by service name.
 resource: src/lib/container/services.ts
 tags: [container, services, compose, docker]
-timestamp: 2026-10-25T00:00:00Z
+timestamp: 2026-12-02T00:00:00Z
 ---
 
 # Overview
@@ -100,6 +100,14 @@ says nothing: the start has already succeeded.
 
 `kunj ct blueprint init` notes that migrations belong in `maintain`, because `setup` only runs against
 the [snapshot](/containers/snapshots.md)'s throwaway services.
+
+# On localhost
+
+For every service with a `port` (and `localhost` not false) the network helper starts socat listeners
+on `127.0.0.1:<port>` and `[::1]:<port>` leading to `<service>:<port>`, before it touches the ready file
+(`KUNJ_LOCAL_PORTS`, built by `localPortsEnv()`; on a resume from the service labels with
+`recordedLocalServices()`). The branch container shares the helper's network namespace, so this is its
+own localhost and it gains no capability. `kunj ct forward --auto` adds these ports to its ignore list.
 
 # Related Concepts
 

@@ -14,7 +14,8 @@ repository are left out on purpose: this repository is public.
 | --- | --- |
 | Gap analysis (this page) | Written 2026-12-01 from the code on `main` and alertd-core's setup |
 | G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); not yet tried on alertd-core |
-| G2–G12 below | To do |
+| G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); listener loop tried in Docker against a stand-in service, not yet on alertd-core |
+| G3–G12 below | To do |
 
 ## What "the same" means for alertd-core
 

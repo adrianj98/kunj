@@ -48,7 +48,7 @@ import { EDITOR_CREDENTIALS_WARNING, attachedContainerUri, imageConfigPaths, wri
 import { Forwarder, TUNNEL_PROBE, forwardPort, parseForwardSpec, parseTunnelProbe } from '../lib/container/forward';
 import { ForwardRecord, HELPER_NO_SOCAT, autoForwardIgnore, detachedLogFile, forwarderFor, readForwards, recordIsFor, runAutoForward, spawnDetached, updateForwards } from '../lib/container/autoforward';
 import { BridgeRecord, bridgeFor, installMcpConfig, mcpServers, portHint, readBridges, runBridge, updateBridges } from '../lib/container/mcpbridge';
-import { describeServices, findServices, serviceNames, servicesOf } from '../lib/container/services';
+import { describeServices, findServices, localPortsEnv, recordedLocalServices, serviceNames, servicesOf } from '../lib/container/services';
 import { ContainerError } from '../lib/container/errors';
 import { describeError, formatError } from '../lib/errors';
 import { readWorkspaceFile, validateWorkspacePath, writeWorkspaceFile } from '../lib/container/files';
@@ -1219,8 +1219,12 @@ export class ContainerCommand extends BaseCommand {
     const pid = process.pid;
     const others = (rs: ForwardRecord[]) => rs.filter(r => r.pid !== pid);
     const live = new Map<number, number>(); // container port -> host port
-    // Ports published with `start -p` are reachable already
-    const ignore = autoForwardIgnore(ctx.config.container?.forward?.ignore, main.ports);
+    // Ports published with `start -p` are reachable already. The helper's listeners for services on
+    // localhost (G2) are not the app's: forwarding them would put the branch's database on this
+    // computer's port, over whatever runs there.
+    const services = await findServices(ctx.backend, this.names(ctx, branch), { repoId: ctx.repo.id, branch }).catch(() => []);
+    const servicePorts = localPortsEnv(recordedLocalServices(services)).split(' ').filter(Boolean).map(p => Number(p.split('=')[0]));
+    const ignore = [...new Set([...autoForwardIgnore(ctx.config.container?.forward?.ignore, main.ports), ...servicePorts])];
     updateForwards(rs => [...others(rs), forwarderRecord(pid, main, 0, 0)]);
     if (!this.jsonMode) console.log(chalk.gray(`Forwarding the ports ${branch} listens on; press Ctrl-C to stop`));
 

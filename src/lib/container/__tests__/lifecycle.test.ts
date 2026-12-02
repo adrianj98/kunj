@@ -1698,6 +1698,24 @@ describe('services', () => {
     expect(result.services).toEqual(['postgres']);
   });
 
+  it('services are on localhost: the helper gets KUNJ_LOCAL_PORTS, also on a resume from their labels; localhost false opts out', async () => {
+    const b = backend();
+    await startContainer(b, svcOptions());
+    const helper = runSpecs(b).find(s => s.name === names.helper)!;
+    expect(helper.env.KUNJ_LOCAL_PORTS).toBe('5432=postgres:5432');
+
+    const resumed = backend();
+    resumed.execResults.set(MARKER, { exitCode: 0, stdout: '' });
+    resumed.existing = [info({ state: 'exited' }), svcInfo('exited')];
+    await startContainer(resumed, svcOptions());
+    expect(runSpecs(resumed).find(s => s.name === names.helper)!.env.KUNJ_LOCAL_PORTS).toBe('5432=postgres:5432');
+
+    const off = backend();
+    await startContainer(off, options({ config: { container: { services: { postgres: { ...SERVICES.postgres, localhost: false } } } } as unknown as KunjConfig }));
+    expect(runSpecs(off).find(s => s.name === names.helper)!.env.KUNJ_LOCAL_PORTS).toBeUndefined();
+    expect(JSON.parse(runSpecs(off)[0].labels[LABEL.options]).localhost).toBe(false);
+  });
+
   it('a start without services has no services key and lists none', async () => {
     const b = backend();
     const result = await startContainer(b, options());

@@ -6,6 +6,8 @@ import { LABEL, containerNames, labelsFor } from '../names';
 import { runArgs } from '../docker';
 import {
   ServiceSpec,
+  localPortsEnv,
+  recordedLocalServices,
   composeRefusal,
   describeServices,
   findServices,
@@ -536,3 +538,30 @@ describe('fix round 1', () => {
     expect(dropped).toEqual(['db.entrypoint', 'db.user', 'db.working_dir', 'db.tmpfs', 'db.volumes relative']);
   });
 });
+
+describe('services on localhost', () => {
+  it('parses localhost false and refuses anything but a boolean', () => {
+    expect(parseServices({ db: { image: 'postgres:16', port: 5432, localhost: false } }, 'x')[0].localhost).toBe(false);
+    expect(parseServices({ db: { image: 'postgres:16', port: 5432, localhost: true } }, 'x')[0].localhost).toBeUndefined();
+    expect(() => parseServices({ db: { image: 'postgres:16', localhost: 'yes' } }, 'x')).toThrow(/localhost must be true or false/);
+  });
+
+  it('lists each service with a port once, first one wins a port, skipping localhost false', () => {
+    expect(localPortsEnv([
+      { name: 'db', port: 5432 },
+      { name: 'pulsar', port: 6650 },
+      { name: 'replica', port: 5432 },
+      { name: 'cache', port: 6379, localhost: false },
+      { name: 'worker' },
+    ])).toBe('5432=db:5432 6650=pulsar:6650');
+    expect(localPortsEnv([])).toBe('');
+  });
+
+  it('reads them back from the service labels', () => {
+    const on = serviceRunSpec(names, 'repo', 'feat', { name: 'db', image: 'p', env: {}, port: 5432, volumes: {}, dependsOn: [] });
+    const off = serviceRunSpec(names, 'repo', 'feat', { name: 'cache', image: 'r', env: {}, port: 6379, volumes: {}, dependsOn: [], localhost: false });
+    const asInfo = (spec: { name: string; labels: Record<string, string> }) => ({ id: spec.name, name: spec.name, state: 'running', image: 'x', labels: spec.labels, ports: [] }) as unknown as ContainerInfo;
+    expect(localPortsEnv(recordedLocalServices([asInfo(on), asInfo(off)]))).toBe('5432=db:5432');
+  });
+});
+

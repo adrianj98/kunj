@@ -385,7 +385,9 @@ devcontainer's compose file read through `backend.composeConfig()`, i.e. `docker
 --no-interpolate` on stdin in an empty project directory; first source wins by name), orders them by
 `dependsOn` and builds their run spec: `<container>-svc-<name>` on the branch network with
 `--network-alias <name>`, only the env and named volumes it declares, no added capabilities, no
-published ports, no firewall helper, labels `kunj.role=service`, `kunj.service=<name>` and
+published ports, no firewall helper; a service with a `port` is also on the branch container's
+`localhost:<port>` through socat listeners the network helper starts before READY (`KUNJ_LOCAL_PORTS` from
+`localPortsEnv()`, from the labels on a resume; `"localhost": false` opts out; `forward --auto` ignores those ports), labels `kunj.role=service`, `kunj.service=<name>` and
 `kunj.options` (`port`, `healthcheck`, volume names; never env). `startContainer` starts them after
 the network and before the branch container (health check polled up to 120 s, then a warning), and
 they are in its rollback list; `resume` starts stopped ones and creates newly declared ones (never

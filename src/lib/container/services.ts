@@ -19,6 +19,8 @@ export interface ServiceSpec {
   dependsOn: string[];
   /** docker run --memory, e.g. 512m (MEMORY_LIMIT); none by default */
   memory?: string;
+  /** false: no listener on the branch container's localhost:<port> (localPortsEnv); on by default */
+  localhost?: boolean;
 }
 
 /** A docker memory size (512m, 2g, 1.5GiB): digits and a unit, so it can never become an option. */
@@ -39,7 +41,7 @@ export const HELPER_PIDS_LIMIT = 512;
 export const SERVICE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const VOLUME_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const KEYS = new Set(['image', 'env', 'command', 'port', 'healthcheck', 'volumes', 'dependsOn', 'memory']);
+const KEYS = new Set(['image', 'env', 'command', 'port', 'healthcheck', 'volumes', 'dependsOn', 'memory', 'localhost']);
 
 export const HEALTH_TIMEOUT_MS = 120_000;
 export const HEALTH_INTERVAL_MS = 2_000;
@@ -67,7 +69,7 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
     if (!SERVICE_NAME.test(name)) throw new ContainerError(`${where}: a service name may only use a-z, 0-9 and -.`);
     if (!isRecord(def)) throw new ContainerError(`${where} must be an object with at least an image, e.g. {"image": "redis:7"}.`);
     const unknown = Object.keys(def).filter(k => !KEYS.has(k));
-    if (unknown.length) throw new ContainerError(`${where}: unsupported keys ${unknown.sort().join(', ')}. A service may set image, env, command, port, healthcheck, volumes, dependsOn, memory.`);
+    if (unknown.length) throw new ContainerError(`${where}: unsupported keys ${unknown.sort().join(', ')}. A service may set image, env, command, port, healthcheck, volumes, dependsOn, memory, localhost.`);
     if (typeof def.image !== 'string' || !def.image.trim()) throw new ContainerError(`${where}: image is required, e.g. "image": "postgres:16".`);
     if (!isImageRef(def.image.trim())) throw new ContainerError(`${where}: image "${def.image}" is not a valid image reference.`);
 
@@ -102,6 +104,7 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
     if (def.memory !== undefined && (typeof def.memory !== 'string' || !MEMORY_LIMIT.test(def.memory) || /^0+(\.0+)?[a-z]*$/i.test(def.memory))) {
       throw new ContainerError(`${where}: memory must be a size such as "512m" or "2g".`);
     }
+    if (def.localhost !== undefined && typeof def.localhost !== 'boolean') throw new ContainerError(`${where}: localhost must be true or false.`);
     if (def.dependsOn !== undefined && !isStringArray(def.dependsOn)) throw new ContainerError(`${where}: dependsOn must be an array of service names, e.g. ["postgres"].`);
 
     services.push({
@@ -111,6 +114,7 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
       ...(def.command ? { command: def.command as string[] } : {}),
       ...(def.port !== undefined ? { port: def.port as number } : {}),
       ...(def.healthcheck ? { healthcheck: def.healthcheck as string } : {}),
+      ...(def.localhost === false ? { localhost: false } : {}),
       volumes,
       dependsOn: (def.dependsOn as string[] | undefined) ?? [],
       ...(def.memory !== undefined ? { memory: def.memory as string } : {}),
@@ -316,6 +320,8 @@ interface ServiceRecord {
   healthcheck?: string;
   volumes: string[];
   dependsOn?: string[];
+  /** Only when false (the default is on) */
+  localhost?: false;
 }
 
 function serviceRecord(info: ContainerInfo): ServiceRecord {
@@ -325,7 +331,32 @@ function serviceRecord(info: ContainerInfo): ServiceRecord {
     healthcheck: r.healthcheck,
     volumes: Array.isArray(r.volumes) ? r.volumes : [],
     dependsOn: isStringArray(r.dependsOn) ? r.dependsOn : [],
+    ...(r.localhost === false ? { localhost: false as const } : {}),
   };
+}
+
+/**
+ * KUNJ_LOCAL_PORTS for the network helper: `<port>=<service>:<port>` for every service with a port
+ * and localhost not false, so the branch container reaches it at localhost:<port> as on the laptop.
+ * The first service wins a port two of them declare.
+ */
+export function localPortsEnv(services: Array<{ name: string; port?: number; localhost?: boolean }>): string {
+  const seen = new Set<number>();
+  const pairs: string[] = [];
+  for (const s of services) {
+    if (s.port === undefined || s.localhost === false || seen.has(s.port) || !SERVICE_NAME.test(s.name) || !validPort(s.port)) continue;
+    seen.add(s.port);
+    pairs.push(`${s.port}=${s.name}:${s.port}`);
+  }
+  return pairs.join(' ');
+}
+
+/** The services of a branch container as recorded in their labels, for localPortsEnv on a resume. */
+export function recordedLocalServices(found: ContainerInfo[]): Array<{ name: string; port?: number; localhost?: boolean }> {
+  return found.map(c => {
+    const r = serviceRecord(c);
+    return { name: c.labels[LABEL.service] ?? '', ...(r.port !== undefined ? { port: r.port } : {}), ...(r.localhost === false ? { localhost: false } : {}) };
+  });
 }
 
 /** Resource limits of a service container besides its own `memory`: container.pidsLimit (0 = none). */
@@ -342,6 +373,7 @@ export function serviceRunSpec(names: ContainerNames, repoId: string, branch: st
     healthcheck: svc.healthcheck,
     volumes: volumes.map(v => v.name),
     ...(svc.dependsOn.length ? { dependsOn: svc.dependsOn } : {}),
+    ...(svc.localhost === false ? { localhost: false as const } : {}),
   };
   return {
     name: sn.container,
