@@ -100,12 +100,15 @@ Secrets reach the container only through the environment of `docker run`; see
 
 ## Files
 
-Two kinds of host files can be copied into a new container. Both are copies, made once when the
-container is created: later edits on either side do not sync.
+Two kinds of host files are copied into a container: when it is created, and again on every
+`kunj ct start`. They are copies, so an edit made in the container does not come back to your computer.
 
 **Keep files.** Files you keep out of git, such as `.env`, and have stored with
 [`kunj worktree keep`](../../worktrees/keep-files/) are copied into `/workspace` at their usual
-paths. Turn this off with `container.keepFiles: false`.
+paths. Every `kunj ct start` copies a changed one in again, but never over a copy that was edited in
+the container: the start says which it left alone, and `kunj ct keep apply <branch> --force` replaces
+them. `kunj ct keep apply <branch>` copies them in without a restart. Turn this off with
+`container.keepFiles: false`.
 
 **`container.files`.** Any other file or directory, as `hostPath:containerPath`:
 

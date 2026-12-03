@@ -48,6 +48,7 @@ import { EDITOR_CREDENTIALS_WARNING, attachedContainerUri, imageConfigPaths, wri
 import { Forwarder, TUNNEL_PROBE, forwardPort, parseForwardSpec, parseTunnelProbe } from '../lib/container/forward';
 import { ForwardRecord, HELPER_NO_SOCAT, autoForwardIgnore, detachedLogFile, forwarderFor, readForwards, recordIsFor, runAutoForward, spawnDetached, updateForwards } from '../lib/container/autoforward';
 import { BridgeRecord, bridgeFor, installMcpConfig, mcpServers, portHint, readBridges, runBridge, updateBridges } from '../lib/container/mcpbridge';
+import { keptWarning, syncKeepFiles } from '../lib/container/keepsync';
 import { describeServices, findServices, listShared, serviceNames, servicesOf } from '../lib/container/services';
 import { ContainerError } from '../lib/container/errors';
 import { describeError, formatError } from '../lib/errors';
@@ -138,7 +139,7 @@ interface Context {
   cacheStore?: CacheStore;
 }
 
-const ACTIONS = ['start', 'shell', 'exec', 'agent', 'attach', 'open', 'forward', 'mcp', 'refresh', 'logs', 'list', 'stop', 'remove', 'prune', 'blueprint', 'file', 'token', 'cache'];
+const ACTIONS = ['start', 'shell', 'exec', 'agent', 'attach', 'open', 'forward', 'mcp', 'refresh', 'logs', 'list', 'stop', 'remove', 'prune', 'blueprint', 'file', 'token', 'cache', 'keep'];
 const CACHE_ACTIONS = ['status', 'pull', 'push'];
 const TOKEN_ACTIONS = ['status', 'setup', 'check'];
 const FILE_ACTIONS = ['read', 'write'];
@@ -214,7 +215,7 @@ export class ContainerCommand extends BaseCommand {
         { flags: '--no-hooks', description: "[start|remove|prune] Skip kunj hooks (see 'kunj hooks --help')" },
         { flags: '--no-status', description: '[list] Skip the per-container status exec (faster listing)' },
         { flags: '-a, --all', description: "[list] Show every repository's containers; [prune] prune every repository in ~/.kunj/repos.json" },
-        { flags: '-f, --force', description: '[remove|prune] Remove even when the container holds unpushed work (prune: and volumes without a container)' },
+        { flags: '-f, --force', description: '[remove|prune|keep apply] Remove even when the container holds unpushed work (prune: and volumes without a container; keep apply: replace keep files changed in the container)' },
         { flags: '--dry-run', description: '[prune] Only list what would be removed (the default without --yes when stdout is not a terminal, or with --json)' },
         { flags: '--keep-awake', description: '[stop] On a cloud machine: stop the container but leave its machine running' },
         { flags: '--no-wake', description: 'On a cloud machine: fail rather than wake a sleeping machine' },
@@ -249,6 +250,7 @@ export class ContainerCommand extends BaseCommand {
         '  forward [branch] --auto [--detach]   forward each port the container listens on, as it appears',
         '  mcp [branch]                         bridge the host MCP servers of container.mcp (foreground)',
         "  refresh [branch] [--watch]           run the blueprint presets' host halves (credentials such as aws) again",
+        '  keep apply [branch] [--force]        copy the keep files in again; --force also replaces copies changed in the container',
         '  logs [branch] [service] [--follow]   output of the container, or of one of its services',
         '  list                                 containers of this repository (the default)',
         '  stop [branch]                        stop, keeping the workspace',
@@ -383,6 +385,9 @@ export class ContainerCommand extends BaseCommand {
       case 'logs':
       case 'remove':
         return { branch: target, wake: true, create: false };
+      case 'keep':
+        // keep apply [branch]
+        return { branch: rest[0], wake: true, create: false };
       case 'cache':
         // cache status|pull|push [branch]; status never wakes a machine
         return { branch: rest[0], wake: target === 'pull' || target === 'push', create: false };
@@ -446,6 +451,8 @@ export class ContainerCommand extends BaseCommand {
         return this.token(target, options);
       case 'cache':
         return this.cache(target, rest[0], options);
+      case 'keep':
+        return this.keepApply(target, rest[0], options);
     }
   }
 
@@ -1312,6 +1319,22 @@ export class ContainerCommand extends BaseCommand {
       }
     }
     return result;
+  }
+
+  private async keepApply(sub: string | undefined, target: string | undefined, options: ContainerOptions): Promise<void> {
+    if (sub !== 'apply') throw new ContainerError('Usage: kunj ct keep apply [branch] [--force]');
+    const ctx = await this.context(options);
+    const branch = await this.resolveBranch(ctx, target);
+    const main = await this.requireRunning(ctx, branch);
+    const r = await syncKeepFiles(ctx.backend, main.id, this.userOf(main), { force: !!options.force });
+    if (this.jsonMode) {
+      this.outputJSON({ branch, ...r });
+      return;
+    }
+    if (!r.applied.length && !r.same.length && !r.kept.length) console.log('No keep files (kunj worktree keep add stores one).');
+    for (const f of r.applied) console.log(`  applied   ${f}`);
+    for (const f of r.same) console.log(chalk.gray(`  same      ${f}`));
+    if (r.kept.length) this.warn(keptWarning(r.kept, branch));
   }
 
   private async refresh(target: string | undefined, options: ContainerOptions): Promise<void> {

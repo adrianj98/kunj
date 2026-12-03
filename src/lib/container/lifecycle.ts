@@ -33,7 +33,8 @@ import {
   truthy,
 } from './env';
 import { TokenLookup, withHostTokens } from './tokens';
-import { getKeepDir, listKeptFiles } from '../keep';
+import { keepEntries, keptWarning, syncKeepFiles } from './keepsync';
+import { renderEnvFile } from './envfile';
 import { getGlobalKunjDir, getKunjDir } from '../config';
 import { ConfigVariables, expandVariables } from '../config-vars';
 import { KunjConfig } from '../../types';
@@ -682,15 +683,10 @@ async function copyFiles(
 ): Promise<{ keptFiles: string[]; copiedFiles: string[] }> {
   const keptFiles: string[] = [];
   if (options.config.container?.keepFiles !== false) {
-    const keepDir = getKeepDir();
-    const entries = listKeptFiles().map(rel => {
-      const full = path.join(keepDir, ...rel.split('/'));
-      return { path: rel, content: fs.readFileSync(full), mode: fs.statSync(full).mode & 0o777 };
-    });
-    if (entries.length) {
-      await extractInto(backend, id, user, WORKSPACE, tarEntries(entries));
-      keptFiles.push(...entries.map(e => e.path));
-    }
+    // A new checkout: every keep file is written, and recorded so later starts can refresh it (G4)
+    const entries = keepEntries();
+    await syncKeepFiles(backend, id, user, { force: true, entries });
+    keptFiles.push(...entries.map(e => e.path));
   }
 
   const copiedFiles = await copyHostFiles(backend, id, user, home, options, vars);
@@ -765,7 +761,7 @@ async function renderSecretFiles(backend: ContainerBackend, id: string, user: st
 
 /** Shown on a resume whose container was created with other secrets: env reaches it only on recreate. */
 export function secretsRebuildHint(container: string, branch: string): string {
-  return `Secrets changed since ${container} was created; environment secrets reach it only when it is recreated: kunj ct start ${branch} --rebuild`;
+  return `Secrets changed since ${container} was created: new shells and agents get the new values from this start on; processes already running and kunj ct exec keep the old ones until kunj ct start ${branch} --rebuild`;
 }
 
 /** How setup, maintain and the devcontainer commands run: in the workspace, as the user. */
@@ -1120,6 +1116,7 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
     // 9. Files
     const files = await step('docker', () => copyFiles(backend, id, user, home, options, vars));
     if (secrets) await step('docker', () => renderSecretFiles(backend, id, user, secrets.files));
+    await step('docker', () => renderEnvFile(backend, id, user, hostEnv, warn));
     await mcpConfig(backend, id, user, options);
 
     // 10. Blueprint: presets and setup once (a snapshot already holds them), maintain every later start
@@ -1367,6 +1364,19 @@ async function resume(
         warn(`container.files: not refreshed: ${message(err)}`);
         return [] as string[];
       });
+      // Keep files too, each only while the container's copy is the one kunj wrote (G4)
+      if (options.config.container?.keepFiles !== false) {
+        const synced = await step('docker', () => syncKeepFiles(backend, main.id, u, { force: false })).catch(err => {
+          warn(`keep files: not refreshed: ${message(err)}`);
+          return null;
+        });
+        if (synced) {
+          result.keptFiles = synced.applied;
+          if (synced.kept.length) warn(keptWarning(synced.kept, options.branch));
+        }
+      }
+      // container.env and env secrets as they are now, for new login shells and agents (G9)
+      await step('docker', () => renderEnvFile(backend, main.id, u, env, warn));
       return files;
     };
     if (mainWasRunning && keepHelper) {
@@ -1397,6 +1407,7 @@ async function resume(
       seedIfNeeded(backend, main.id, user, home, options, origin, !seededBefore && (await hasToken()), seededBefore, fromSnapshot));
     if (result.seeded) {
       Object.assign(result, await step('docker', () => copyFiles(backend, main.id, user, home, options, variables(options))));
+      await step('docker', () => renderEnvFile(backend, main.id, user, env, warn));
     } else {
       result.copiedFiles = await refreshFiles(user);
     }

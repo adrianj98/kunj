@@ -305,7 +305,9 @@ not the current `kunj-nethelper` tag the same way, after ending that container's
 bridges; a running main whose helper replacement fails is stopped. firewall.sh builds its rules in
 `KUNJ-OUT-NEW` and swaps the chain in, so reloading on a running container never opens a gap.
 
-**Secrets:** they travel only in the `docker run` env-file. Never pass them with `docker exec -e`
+**Secrets:** they travel in the `docker run` env-file and, re-rendered on every start, on an exec's stdin into
+the 0600 `~/.kunj/env.sh` that `/etc/profile.d/kunj-env.sh` sources (`renderEnvFile()`, envfile.ts; G9 in
+docs/specs/start-refresh.md). Never pass them with `docker exec -e`
 (visible in `ps` and `inspect`) and never put them in labels. The git credential helper
 (`src/container/sandbox/git-credential-kunj`) is streamed into `$HOME/.kunj/bin/` of every container
 that gets a token, whatever the image, and answers only for origin's `host[:port]`.
@@ -360,6 +362,10 @@ ports unless `allowOrigins` (explicit navigation only, not a network boundary). 
 argument that takes a host path; bump the pin only after re-reading the new version's tools. `kunj ct agent` (and start) merge `mcpServers.<name>` into the user's
 `~/.claude.json`; agent spawns a detached `kunj ct mcp`, registered in `~/.kunj/container-bridges.json`
 (`pidRegistry`, shared with the forward registry).
+
+**Keep files:** applied on create and again on every start (not `open`) by `syncKeepFiles()` (keepsync.ts), which
+replaces a file only while the container's copy is the hash it recorded in `/workspace/.git/kunj/keep-applied`;
+an edited copy is reported and kept unless `kunj ct keep apply [branch] --force` (docs/specs/start-refresh.md).
 
 **Host files:** `container.files` (`hostPath:containerPath`, folders too) is copied on create and again on every start, a running container's
 included (`copyHostFiles()` in lifecycle.ts): the host is the source of truth. It is how a user's `~/.claude/skills` reach a container; there is

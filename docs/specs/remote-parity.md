@@ -15,7 +15,8 @@ repository are left out on purpose: this repository is public.
 | Gap analysis (this page) | Written 2026-12-01 from the code on `main` and alertd-core's setup |
 | G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); works on alertd-core (2026-12-03) |
 | G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); works on alertd-core (2026-12-03) |
-| G3–G12 below | To do |
+| G4 keep files, G9 config on start | Built ([start-refresh.md](start-refresh.md)): keep files and `container.env`/env secrets refreshed on every `ct start` |
+| G3, G5–G8, G10–G12 below | To do |
 | G13 shared services | Built ([shared-services.md](shared-services.md)); works on alertd-core (2026-12-03) |
 
 ## What "the same" means for alertd-core

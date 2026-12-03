@@ -2,6 +2,14 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-03 — Keep files and env on every container start (G4, G9)
+
+Why: a changed keep file, secret or container.env value only reached a container with --rebuild.
+- Keep files are re-applied on every `ct start`, never over a copy edited in the container (hash record
+  in /workspace/.git/kunj/keep-applied); `kunj ct keep apply [branch] [--force]`.
+- container.env and env secrets are written to ~/.kunj/env.sh (0600, via stdin) on every start and loaded
+  by login shells and agents through /etc/profile.d/kunj-env.sh.
+
 ## 2026-12-03 — Deleting a cloud machine that has no container
 
 Why: Delete on `feature/runwithme` (a running GCE machine with no container) failed: `ct remove` stopped at

@@ -205,3 +205,4 @@
 - Services on the branch container's localhost (helper socat listeners, `localhost` service key). Page updated: containers/services.md.
 - Shared services (`"shared": true`, one per repository per Docker host, joined to every branch network). Page updated: containers/services.md.
 - `ct remove` deletes a cloud machine that has no container (volumes on its disk need --force). Page updated: none.
+- Keep files and container.env/env secrets refreshed on every `ct start` (`syncKeepFiles`, `renderEnvFile`, `kunj ct keep apply`). Page updated: containers/lifecycle.md.

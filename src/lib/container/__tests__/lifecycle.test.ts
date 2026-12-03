@@ -1,3 +1,6 @@
+import { KEEP_SYNC_SCRIPT } from '../keepsync';
+import { DELIVER_SCRIPT } from '../hostpresets';
+import { PROFILE_HOOK_SCRIPT } from '../envfile';
 import { cacheVolumeName } from '../caches';
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import * as fs from 'fs';
@@ -118,8 +121,20 @@ function runSpecs(b: FakeBackend): ContainerSpec[] {
   return b.callsOf('run').map(a => a[0] as ContainerSpec);
 }
 
+/** The two execs of the env file (G9): its delivery as the user and the root-written profile hook. */
+function isEnvFileExec(args: unknown[]): boolean {
+  const script = (args[1] as string[])[2];
+  return script === PROFILE_HOOK_SCRIPT || (script === DELIVER_SCRIPT && args[0] !== undefined);
+}
+
+/** Exec command lines, without the env file's two (rendered on every start that has env values). */
 function execCmds(b: FakeBackend): string[] {
-  return b.callsOf('exec').map(a => (a[1] as string[]).join(' '));
+  return b.callsOf('exec').filter(a => !isEnvFileExec(a)).map(a => (a[1] as string[]).join(' '));
+}
+
+/** Method names, without the env file's execs. */
+function methodsBut(b: FakeBackend): string[] {
+  return b.calls.filter(c => !(c.method === 'exec' && isEnvFileExec(c.args))).map(c => c.method);
 }
 
 function info(over: Partial<ContainerInfo>): ContainerInfo {
@@ -254,7 +269,7 @@ describe('startContainer', () => {
     expect(whoami).toBeGreaterThan(execs.findIndex(a => (a[1] as string[]).join(' ') === READY));
     expect((execs[whoami][2] as ExecIO | undefined)?.user).toBeUndefined();
     // Nothing in the main container gets -u for an image's own user
-    expect(execs.filter(a => a[0] === 'id-1').every(a => !(a[2] as ExecIO | undefined)?.user)).toBe(true);
+    expect(execs.filter(a => a[0] === 'id-1' && !isEnvFileExec(a)).every(a => !(a[2] as ExecIO | undefined)?.user)).toBe(true);
 
     // The sandbox's user is known: no lookup
     const sandbox = backend();
@@ -708,8 +723,8 @@ describe('startContainer', () => {
       await startContainer(b, options({ config: mcpConfig }));
       const cmds = execCmds(b);
       const seedAt = cmds.findIndex(c => c.startsWith('sh -c set -e'));
-      const readAt = cmds.indexOf(READ_CLAUDE);
-      expect(readAt).toBeGreaterThan(seedAt);
+      expect(cmds.indexOf(READ_CLAUDE)).toBeGreaterThan(seedAt);
+      const readAt = b.callsOf('exec').findIndex(a => (a[1] as string[]).join(' ') === READ_CLAUDE);
       const write = b.callsOf('exec')[readAt + 1];
       expect((write[2] as ExecIO).user).toBe('dev');
       expect(JSON.parse(b.stdinData[readAt + 1]!).mcpServers.chrome).toEqual({ command: 'socat', args: ['-', 'UNIX-CONNECT:/run/kunj-mcp/chrome.sock'] });
@@ -760,7 +775,7 @@ describe('startContainer', () => {
     ];
     const result = await startContainer(b, options());
     expect(result).toMatchObject({ created: false, seeded: false, containerId: 'main-id' });
-    expect(b.methods().filter(m => ['run', 'start', 'remove', 'exec'].includes(m))).toEqual([]);
+    expect(methodsBut(b).filter(m => ['run', 'start', 'remove', 'exec'].includes(m))).toEqual([]);
   });
 
   it('replaces a running helper on an older kunj-nethelper image before anything else, and keeps the container running', async () => {
@@ -799,7 +814,7 @@ describe('startContainer', () => {
     const result = await startContainer(b, options({ warn: m => warnings.push(m) }));
     expect(result.created).toBe(false);
     expect(warnings.join('\n')).toMatch(/Could not build the current network helper image .*keeping the old helper/);
-    expect(b.methods().filter(m => ['run', 'remove', 'stop', 'exec'].includes(m))).toEqual([]);
+    expect(methodsBut(b).filter(m => ['run', 'remove', 'stop', 'exec'].includes(m))).toEqual([]);
   });
 
   it('stops a running container whose helper was gone when the new one cannot be made', async () => {
@@ -870,8 +885,11 @@ describe('startContainer', () => {
     }));
     expect(result.keptFiles).toEqual(['config/.env']);
     expect(result.copiedFiles).toEqual(['/home/dev/.aws/config']);
-    const tarCalls = b.callsOf('exec').filter(a => (a[1] as string[]).some(x => /tar -m?xf/.test(x)));
-    expect(tarCalls.map(a => (a[1] as string[]).slice(-1)[0])).toEqual(['/home/dev/.kunj/bin', '/workspace', '/home/dev/.aws']);
+    const tarCalls = b.callsOf('exec').filter(a => (a[1] as string[])[2]?.startsWith('mkdir -p "$1" && tar'));
+    expect(tarCalls.map(a => (a[1] as string[]).slice(-1)[0])).toEqual(['/home/dev/.kunj/bin', '/home/dev/.aws']);
+    // Keep files go through the sync script, which records what it wrote; on create it replaces whatever is there
+    const keep = b.callsOf('exec').filter(a => (a[1] as string[])[2] === KEEP_SYNC_SCRIPT);
+    expect(keep.map(a => (a[1] as string[]).slice(-1)[0])).toEqual(['1']);
     expect(b.stdinData.filter(Boolean).join('')).toContain('SECRET=1');
   });
 
@@ -1438,7 +1456,7 @@ describe('blueprint start', () => {
 
     const cmds = execCmds(b);
     const seedAt = cmds.findIndex(c => c.startsWith('sh -c set -e'));
-    const keepAt = cmds.findIndex(c => /tar -m?xf/.test(c) && c.endsWith(' /workspace'));
+    const keepAt = cmds.findIndex(c => c.includes('kunj-keep.XXXXXX'));
     const presetsAt = cmds.findIndex(c => c.includes('/tmp/kunj-presets'));
     const order = ['sh -lc yarn install --immutable', 'sh -lc yarn build'].map(c => cmds.indexOf(c));
     expect(seedAt).toBeGreaterThan(-1);
@@ -2215,18 +2233,26 @@ describe('secrets', () => {
     return tar.slice(at + 100, at + 107);
   }
 
-  it('puts env secrets in the env file of run only: no exec env or argv, no label, not the helper', async () => {
+  it('puts env secrets in the env file of run and, on stdin, in ~/.kunj/env.sh only: no exec env or argv, no label, not the helper', async () => {
     const b = backend();
     await startContainer(b, options({ secrets: secrets() }));
     const [main, helper] = runSpecs(b);
     expect(main.env.FOO).toBe(VALUE);
     expect(JSON.stringify(main.labels)).not.toContain(VALUE);
     expect(JSON.stringify(helper)).not.toContain(VALUE);
-    for (const a of b.callsOf('exec')) {
+    const execs = b.callsOf('exec');
+    for (const a of execs) {
       expect(JSON.stringify(a[1])).not.toContain(VALUE);
       expect(JSON.stringify((a[2] as ExecIO).env ?? {})).not.toContain(VALUE);
     }
-    expect(b.stdinData.join('')).not.toContain(VALUE);
+    // The one stdin that carries it is the env file's delivery, as the user, into the home (0600)
+    const carrying = b.stdinData.map((d, i) => [d ?? '', i] as const).filter(([d]) => d.includes(VALUE));
+    expect(carrying).toHaveLength(1);
+    const delivery = execs[carrying[0][1]];
+    expect((delivery[1] as string[])[2]).toBe(DELIVER_SCRIPT);
+    expect((delivery[2] as ExecIO).user).toBe('dev');
+    expect(carrying[0][0]).toContain('.kunj/env.sh');
+    expect(carrying[0][0]).toContain(`export FOO='${VALUE}'`);
   });
 
   it('a stored secret overrides container.env and the gh fallback', async () => {
@@ -2316,6 +2342,23 @@ describe('secrets', () => {
     await startContainer(b, options({ secrets: secrets() }));
     expect(renderCalls(b)).toHaveLength(1);
     expect(b.methods().filter(m => ['run', 'remove', 'stop', 'start'].includes(m))).toEqual([]);
+  });
+
+  it('a running container (start again) gets the env secrets in ~/.kunj/env.sh and the keep files synced without force', async () => {
+    fs.mkdirSync(keepDir, { recursive: true });
+    fs.writeFileSync(path.join(keepDir, '.env.local'), 'A=1\n');
+    keptFiles = ['.env.local'];
+    const b = backend();
+    b.existing = [info({}), helperInfo()];
+    b.execResults.set(`sh -c ${KEEP_SYNC_SCRIPT} sh 0`, { exitCode: 0, stdout: 'kept\t.env.local\n' });
+    const warnings: string[] = [];
+    const result = await startContainer(b, options({ secrets: secrets(), warn: (m: string) => warnings.push(m) }));
+    const keep = b.callsOf('exec').filter(a => (a[1] as string[])[2] === KEEP_SYNC_SCRIPT);
+    expect(keep.map(a => (a[1] as string[]).slice(-1)[0])).toEqual(['0']);
+    expect(result.keptFiles).toEqual([]);
+    expect(warnings).toContain(`keep file .env.local changed in the container, so it is not replaced; kunj ct keep apply ${BRANCH} --force replaces it`);
+    expect(b.stdinData.some(d => d?.includes(`export FOO='${VALUE}'`))).toBe(true);
+    expect(b.callsOf('exec').some(a => (a[1] as string[])[2]?.includes('/etc/profile.d/kunj-env.sh') && (a[2] as ExecIO).user === 'root')).toBe(true);
   });
 
   it('a snapshot start (namesFor) gets no secrets: no env, no files, no label', async () => {

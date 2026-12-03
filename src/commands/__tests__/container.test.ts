@@ -345,6 +345,27 @@ describe('ContainerCommand', () => {
     }
   });
 
+  it('keep apply runs the keep sync in the running container, --force replacing edited copies', async () => {
+    const keepsync = jest.requireActual('../../lib/container/keepsync') as typeof import('../../lib/container/keepsync');
+    backend.existing = [mainContainer('feat')];
+    const sync = jest.spyOn(keepsync, 'syncKeepFiles').mockResolvedValue({ applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'] });
+    try {
+      await new ContainerCommand().execute('keep', 'apply', ['feat'], { json: true, force: true });
+      expect(JSON.parse(stdout.join(''))).toEqual({ branch: 'feat', applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'] });
+      expect(sync.mock.calls[0].slice(1)).toEqual(['cid-1', expect.any(String), { force: true }]);
+    } finally {
+      sync.mockRestore();
+    }
+    const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    try {
+      stdout.length = 0;
+      await new ContainerCommand().execute('keep', 'list', [], { json: true });
+      expect(stdout.join('') + errors.join('')).toMatch(/kunj ct keep apply \[branch\]/);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
   it('token check --json checks the stored container token for the current branch, never printing it', async () => {
     mockTokenSecrets.mockImplementation(async () => mockStoredSecrets);
     mockStoredSecrets.splice(0, mockStoredSecrets.length, { name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'sk-ant-oat01-stored', delivery: { env: true } });
@@ -386,7 +407,7 @@ describe('ContainerCommand', () => {
   it('rejects unknown actions', async () => {
     await new ContainerCommand().execute('frobnicate', {});
     expect(errors).toEqual([
-      "✗ Unknown container action 'frobnicate'. Expected one of: start, shell, exec, agent, attach, open, forward, mcp, refresh, logs, list, stop, remove, prune, blueprint, file, token, cache",
+      "✗ Unknown container action 'frobnicate'. Expected one of: start, shell, exec, agent, attach, open, forward, mcp, refresh, logs, list, stop, remove, prune, blueprint, file, token, cache, keep",
     ]);
     expect(process.exitCode).toBe(1);
   });

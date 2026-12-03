@@ -42,7 +42,7 @@ info -> label check (collision) -> inspectOrigin -> secrets/env -> [resume if it
 | Main env | devcontainer `containerEnv`, then forwarded env and tokens, then `KUNJ_CREDENTIAL_HOST`, `KUNJ_CONTAINER=1`, `KUNJ_BRANCH`, `KUNJ_REPO`, `KUNJ_DIND` last so the branch cannot spoof them |
 | Checks after READY | `checkImage()`: a devcontainer's `remoteUser` must exist and not be uid 0; warns when git, tmux or socat are missing |
 | Seed | `seedIfNeeded()` unless `/workspace/.kunj-seeded` exists (see [Seed](/containers/seed.md)) |
-| Files | Keep files into `/workspace` (unless `container.keepFiles` is false), `container.files` (`hostPath:containerPath`, relative targets under the home), secret files (0600, added to `.git/info/exclude`) |
+| Files | Keep files into `/workspace` (unless `container.keepFiles` is false; on every later start too, only over unchanged copies, `syncKeepFiles()`), `container.files` (`hostPath:containerPath`, relative targets under the home), secret files (0600, added to `.git/info/exclude`), and `~/.kunj/env.sh` with `container.env` and env secrets for login shells (`renderEnvFile()`, every start) |
 | postCreateCommand | Once, marked by `$HOME/.kunj-created`; failure warns and retries next start |
 
 # MAIN_CAPABILITIES and READY
