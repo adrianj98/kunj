@@ -166,7 +166,8 @@ page only says where each thing stands.
 
 | Work | Spec | Notes |
 | --- | --- | --- |
-| Remote parity G1–G12: a branch on a remote works like a local worktree (start with G1 cloud credentials and G2 services on localhost) | [remote-parity.md](remote-parity.md#order-of-work) | Gap analysis 2026-12-01, alertd-core as the example |
+| Remote parity G3–G12: a branch on a remote works like a local worktree (G1 and G2 done) | [remote-parity.md](remote-parity.md#order-of-work) | Gap analysis 2026-12-01, alertd-core as the example; trying G1/G2 on alertd-core 2026-12-03 |
+| Shared services: `"shared"` on a service runs one container per repository per Docker host, joined to every branch network under its name; fully shared data by default, the sharing mode settable in the blueprint | [remote-parity.md](remote-parity.md#g13-shared-services) | Asked 2026-12-03; build after the alertd-core test |
 | Agent overview follow-ups: a link for forked conversations | [agent-overview.md](agent-overview.md#status) | — |
 | Search in the VS Code extension: a quick pick over `kunj search --json` | [search.md](search.md) | — |
 | Cloud machines review follow-ups (plausible, not run): `machine.bootTimeoutMs` (300 s) starts before the bootstrap has installed anything, so a slow first boot may time out; a serve restart between a lost pairing reply and its retry still strands the machine; `--idle-exit` is reset by unauthorized requests; `coordinator stop` trusts a pid; the local coordinator's start lock has a three-command window while a stale lock is taken over | [cloud-machines.md](cloud-machines.md#the-coordinator) | From the adversarial reviews and the real runs |

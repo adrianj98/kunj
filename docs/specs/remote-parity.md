@@ -16,6 +16,7 @@ repository are left out on purpose: this repository is public.
 | G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); not yet tried on alertd-core |
 | G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); listener loop tried in Docker against a stand-in service, not yet on alertd-core |
 | G3–G12 below | To do |
+| G13 shared services | To do, after the alertd-core test |
 
 ## What "the same" means for alertd-core
 
@@ -191,6 +192,19 @@ A remote container cannot reach a server on the Mac (a local dev server, ollama,
 and `container.network.allowHost` means the remote's host, not the Mac. That is by design: the laptop
 opens every connection. Document it in the user docs; a reverse forward (`ct forward --reverse <port>`,
 the laptop dialling in like the MCP bridge) is possible later if a real need shows up.
+
+### G13. Shared services (asked 2026-12-03)
+
+Locally every worktree uses one Postgres; a branch container gets its own `db`, so several containers
+on one Docker host run several databases. Wanted: a service may be shared, one container (and one data
+volume) per repository per Docker host, joined to every branch network of the repository under the
+service's name, so `db:5432` and `localhost:5432` work unchanged. Decided with the user:
+- Fully shared data is the default: every branch sees the same database, like the laptop's.
+- How it is shared is set in the blueprint (`"shared": true` now; other modes, such as one database per
+  branch, may be added as values later).
+- Never removed with a branch; `ct prune` removes it when no container of the repository is left, its
+  volume only with `--force`, like caches.
+- No saving on cloud machines (one Docker per machine); it pays off on the laptop or one `kunj serve` box.
 
 ## Already the same
 
