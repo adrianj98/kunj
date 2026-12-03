@@ -15,7 +15,7 @@ sees the same database, like the laptop's), and the way it is shared is set in t
 | --- | --- |
 | `"shared": true` on a service; create, connect on start and resume, disconnect on remove and rollback | Built, unit tested; `connectNetwork`/`disconnectNetwork` checked against a real Docker |
 | `ct prune` removes a shared service of a repository with no container left | Built, unit tested |
-| Not yet tried with two branch containers on alertd-core | To do |
+| Tried on alertd-core (2026-12-03): `develop` resumed (its own `db` stopped, the shared one joined, helper replaced for `localhost:5432`), then `main` created; `db` resolves to one address in each, and a row written from `develop` is read from `main` | Done |
 | Other sharing modes (one database per branch) | Not started; the value would name them |
 
 ## Shape
