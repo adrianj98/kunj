@@ -321,8 +321,12 @@ describe('ContainerCommand', () => {
 
     // Kept volumes on its disk: refused without --force
     stdout.length = 0;
+    // labelled for another repository id (an origin that changed): still counts
     backend.volumes.add('kunj-app-feat-ws');
-    backend.volumeLabels.set('kunj-app-feat-ws', { 'kunj.repo': REPO_ID, 'kunj.branch': 'feat' });
+    backend.volumeLabels.set('kunj-app-feat-ws', { 'kunj.repo': 'github.com/old/app', 'kunj.branch': 'feat' });
+    // a cache volume does not
+    backend.volumes.add('kunj-app-cache-npm-1');
+    backend.volumeLabels.set('kunj-app-cache-npm-1', { 'kunj.repo': REPO_ID, 'kunj.role': 'cache' });
     const held = jest.fn(async () => undefined);
     const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
     try {
@@ -332,10 +336,13 @@ describe('ContainerCommand', () => {
     }
     expect(held).not.toHaveBeenCalled();
     expect(stdout.join('') + errors.join('') + JSON.stringify(errSpy.mock.calls)).toMatch(/kunj-app-feat-ws/);
+    expect(stdout.join('') + errors.join('') + JSON.stringify(errSpy.mock.calls)).not.toMatch(/cache-npm/);
     await withMachine(new ContainerCommand(), held).execute('remove', 'feat', { json: true, force: true });
     expect(held).toHaveBeenCalledTimes(1);
-    backend.volumes.delete('kunj-app-feat-ws');
-    backend.volumeLabels.delete('kunj-app-feat-ws');
+    for (const v of ['kunj-app-feat-ws', 'kunj-app-cache-npm-1']) {
+      backend.volumes.delete(v);
+      backend.volumeLabels.delete(v);
+    }
   });
 
   it('token check --json checks the stored container token for the current branch, never printing it', async () => {

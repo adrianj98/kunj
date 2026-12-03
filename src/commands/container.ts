@@ -2502,11 +2502,17 @@ export class ContainerCommand extends BaseCommand {
       throw new ContainerError(`No container for ${branch} on ${machine.name}, so there is nothing to remove with --keep-volumes. kunj machine delete ${branch} deletes the machine.`);
     }
     if (!options.force) {
-      const volumes = await ctx.backend.listVolumes({ [LABEL.repo]: ctx.repo.id, [LABEL.branch]: branch });
-      if (volumes.length) {
+      // A machine holds one branch: anything of kunj's on it but the caches, whatever its labels say
+      // (a repository id that changed since would hide it from a filtered listing), stops the delete
+      const [containers, volumes] = await Promise.all([ctx.backend.list({}), ctx.backend.listVolumes({})]);
+      const held = [
+        ...containers.filter(c => c.labels[LABEL.repo] && c.labels[LABEL.role] !== 'cache-sync').map(c => `container ${c.name}`),
+        ...volumes.filter(v => v.labels[LABEL.repo] && v.labels[LABEL.role] !== 'cache').map(v => `volume ${v.name}`),
+      ];
+      if (held.length) {
         throw new ContainerError(
-          [`${machine.name} has no container for ${branch}, but its disk holds the branch's volumes (they may hold work origin does not have):`,
-            ...volumes.map(v => `  - ${v.name}`),
+          [`${machine.name} has no container for ${branch}, but it still holds (they may hold work origin does not have):`,
+            ...held.map(h => `  - ${h}`),
             `kunj ct start ${branch} brings the container back on them; --force deletes the machine and them.`].join('\n'));
       }
     }

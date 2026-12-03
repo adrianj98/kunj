@@ -159,13 +159,13 @@ export function createServeServer(opts: ServeOptions): ServeServer {
     const body = await readJsonBody(req);
     const container = expect<string>(body.container, isString, 'container');
     const aliases = expect<string[]>(body.aliases, (v: unknown): v is string[] => Array.isArray(v) && v.every(isString), 'aliases');
-    await guard.networkFor(p.name, container);
+    await guard.networkFor(p.name, container, 'connect');
     return { joined: await backend.connectNetwork(p.name, container, aliases) };
   });
   route('POST', '/v1/networks/:name/disconnect', async (req, p) => {
     const body = await readJsonBody(req);
     const container = expect<string>(body.container, isString, 'container');
-    await guard.networkFor(p.name, container);
+    await guard.networkFor(p.name, container, 'disconnect');
     await backend.disconnectNetwork(p.name, container);
     return {};
   });

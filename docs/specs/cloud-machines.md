@@ -334,8 +334,9 @@ fail with `machine-asleep`.
 only stop the container). `kunj ct remove` removes the container as today (remove guard included), then
 `pre-machine-delete` on the client, `DELETE /v1/machines/<name>?disks=1`, `post-machine-delete`. A machine with no container
 (never made, or its container removed with `--keep-volumes`) is deleted too (`removeBareMachine()`, added
-2026-12-03: the workspace app's Delete on such a row failed with "No container"), unless its disk holds
-volumes labelled for the branch, which needs `--force`; `--keep-volumes` there is refused.
+2026-12-03: the workspace app's Delete on such a row failed with "No container"), unless the machine still holds
+any kunj container or non-cache volume, whatever its repository label (an origin that changed would hide
+it from a filtered listing), which needs `--force`; `--keep-volumes` there is refused.
 
 **Prune.** `kunj ct prune` gains machines: those whose branch is gone from origin (the client's
 `ls-remote`, as for containers; the remove guard is checked on a running machine, a suspended one is

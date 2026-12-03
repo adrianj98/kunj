@@ -149,11 +149,13 @@ export class Guard {
   }
 
   /** A network that is joined or left must be kunj's, and of the container's repository. */
-  async networkFor(name: string, container: string): Promise<void> {
+  async networkFor(name: string, container: string, action: 'connect' | 'disconnect'): Promise<void> {
     const labels = (await this.lookup.networks()).find(n => n.name === name)?.labels;
     if (!labels || !isKunjLabels(labels)) throw refused(`network ${name} is not kunj's`);
-    // A container that is gone is left to Docker, as locally (a disconnect of it is not a failure)
+    // A container the lookup does not find (gone, or the lookup failed) may only be taken off the
+    // network, as a local disconnect of a gone container is not a failure; a join needs one of the repository
     const own = await this.inspect(container);
+    if (!own && action === 'connect') throw refused(`${container} is not a kunj container of network ${name}'s repository`);
     if (own && own[REPO_LABEL] !== labels[REPO_LABEL]) throw refused(`${container} and network ${name} are not of the same repository`);
   }
 
