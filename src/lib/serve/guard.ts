@@ -148,10 +148,12 @@ export class Guard {
     }
   }
 
-  /** A network that is joined or left must exist and be kunj's. */
-  async network(name: string): Promise<void> {
+  /** A network that is joined or left must be kunj's, and of the container's repository. */
+  async networkFor(name: string, container: string): Promise<void> {
     const labels = (await this.lookup.networks()).find(n => n.name === name)?.labels;
-    if (!isKunjLabels(labels)) throw refused(`network ${name} is not kunj's`);
+    if (!labels || !isKunjLabels(labels)) throw refused(`network ${name} is not kunj's`);
+    const own = await this.inspect(container);
+    if (!own || own[REPO_LABEL] !== labels[REPO_LABEL]) throw refused(`${container} and network ${name} are not of the same repository`);
   }
 
   /** Labels of a volume or network being created. */

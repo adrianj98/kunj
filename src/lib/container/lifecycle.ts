@@ -14,7 +14,7 @@ import { DEVCONTAINER_PATHS, DevcontainerSpec, parseDevcontainer } from './devco
 import { Blueprint, ResolvedBlueprint, SANDBOX_IMAGE_KEYWORD, SEED_DIR, computeBlueprintHash, resolveBlueprint } from './blueprint';
 import { Preset, orderTools, resolvePresets } from './presets';
 import { FoundSnapshot, findSnapshot, maintain, provisionNew } from './provision';
-import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, disconnectShared, ensureSharedServices, splitShared, findServices, localPortsEnv, pidsLimitOf, recordedLocalServices, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
+import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, disconnectShared, ensureSharedServices, listShared, splitShared, findServices, localPortsEnv, pidsLimitOf, recordedLocalServices, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
 import { SEED_MARKER, hostGitIdentity, inspectOrigin, originPort, pushBranch, refExistsOnOrigin, seedScript } from './seed';
 import {
   CLAUDE_AUTH_KEYS,
@@ -1307,11 +1307,10 @@ async function resume(
   // A service declared since needs a localhost listener, which only a new helper starts (G2)
   const split = splitShared(declared ?? []);
   const newServices = split.branch.filter(d => !services.some(c => c.labels[LABEL.service] === d.name));
-  for (const s of split.shared) {
-    if (services.some(c => c.labels[LABEL.service] === s.name && c.state === 'running')) {
-      warn(`Service ${s.name} is now shared, but this container still runs its own; kunj ct start --rebuild ${options.branch} removes it`);
-    }
-  }
+  // A service that became shared: the branch's own copy would answer to the same name, so it is
+  // stopped (its data kept; --rebuild removes it). The other way round, a shared service the branch no
+  // longer declares as shared leaves its network below.
+  const ownCopies = services.filter(c => split.shared.some(s => s.name === c.labels[LABEL.service]));
   if (keepHelper && !options.keepStaleHelper && localPortsEnv(newServices)) keepHelper = false;
 
   // The service containers this call started (or created), stopped again when the resume fails
@@ -1324,6 +1323,16 @@ async function resume(
     // Before the branch container, as on a new start; a service that will not start fails the start
     const health = { warn, ...options.serviceHealth, started: startedServices };
     await step('docker', () => resumeServices(backend, services.filter(c => !declaredNames.has(c.name)), health));
+    for (const c of ownCopies) {
+      if (c.state === 'running') await step('docker', () => backend.stop(c.id));
+      warn(`Service ${c.labels[LABEL.service]} is now shared: this container's own copy is stopped (kunj ct start --rebuild ${options.branch} removes it and its data)`);
+    }
+    if (declared) {
+      const sharedNow = new Set(split.shared.map(s => s.name));
+      for (const c of await step('docker', () => listShared(backend, repo.id))) {
+        if (!sharedNow.has(c.labels[LABEL.service] ?? '')) await step('docker', () => backend.disconnectNetwork(names.network, c.name));
+      }
+    }
     const joined = await step('docker', () => ensureSharedServices(backend, split.shared, {
       repoName: repo.name, repoId: repo.id, network: names.network, kunjVersion: options.kunjVersion,
       pidsLimit: pidsLimitOf(options.config.container), ...health,

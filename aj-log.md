@@ -11,6 +11,10 @@ Why: you asked for one database for every branch container instead of one each, 
   prune removes it once no branch container of the repo is left (volumes only with --force).
 - Files copied into containers (keep files, container.files, preset host halves) now get the current
   time instead of 1970 (`tar -m`).
+- Review fixes: `forward --auto` falls back to the services' recorded ports when the helper cannot be
+  asked (it forwarded the database before); a service switched to shared stops the branch's own copy on
+  resume (two containers answered to `db`), and one switched back leaves the branch network; kunj serve
+  joins a container to a network only of the same repository.
 
 ## 2026-12-03 — G1 and G2 tried on alertd-core
 

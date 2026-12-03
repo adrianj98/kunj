@@ -1772,6 +1772,24 @@ describe('services', () => {
     expect(removed.volumes.some(v => v.includes('-shared-'))).toBe(false);
   });
 
+  it('resume: a service that became shared stops the branch\'s own copy; one no longer shared leaves the branch network', async () => {
+    const shared = { postgres: { ...SERVICES.postgres, shared: true } };
+    const b = backend();
+    b.existing = [info({}), helperInfo(), svcInfo('running')];
+    const warnings: string[] = [];
+    await startContainer(b, options({ config: { container: { services: shared } } as unknown as KunjConfig, warn: (m: string) => warnings.push(m) } as Partial<StartOptions>));
+    expect(b.callsOf('stop')).toEqual([['pg-id']]);
+    expect(warnings.some(w => /postgres is now shared/.test(w))).toBe(true);
+    expect(b.callsOf('connectNetwork').map(c => c[2])).toEqual([['postgres']]);
+
+    const back = backend();
+    const sharedPg = { ...info({}), id: 'sh-id', name: 'kunj-app-shared-postgres-abc123', labels: { [LABEL.repo]: REPO.id, [LABEL.role]: 'shared', [LABEL.service]: 'postgres' } };
+    back.existing = [info({}), helperInfo(), svcInfo('running'), sharedPg];
+    await startContainer(back, svcOptions());
+    expect(back.callsOf('disconnectNetwork')).toEqual([[names.network, sharedPg.name]]);
+    expect(back.callsOf('stop')).toEqual([]);
+  });
+
   it('remove takes the shared services off the branch network before removing it', async () => {
     const b = backend();
     b.existing = [info({}), { ...info({}), id: 'sh-id', name: 'kunj-app-shared-postgres-abc123', labels: { [LABEL.repo]: REPO.id, [LABEL.role]: 'shared', [LABEL.service]: 'postgres' } }];

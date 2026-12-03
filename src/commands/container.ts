@@ -48,7 +48,7 @@ import { EDITOR_CREDENTIALS_WARNING, attachedContainerUri, imageConfigPaths, wri
 import { Forwarder, TUNNEL_PROBE, forwardPort, parseForwardSpec, parseTunnelProbe } from '../lib/container/forward';
 import { ForwardRecord, HELPER_NO_SOCAT, autoForwardIgnore, detachedLogFile, forwarderFor, readForwards, recordIsFor, runAutoForward, spawnDetached, updateForwards } from '../lib/container/autoforward';
 import { BridgeRecord, bridgeFor, installMcpConfig, mcpServers, portHint, readBridges, runBridge, updateBridges } from '../lib/container/mcpbridge';
-import { describeServices, findServices, serviceNames, servicesOf } from '../lib/container/services';
+import { describeServices, findServices, listShared, serviceNames, servicesOf } from '../lib/container/services';
 import { ContainerError } from '../lib/container/errors';
 import { describeError, formatError } from '../lib/errors';
 import { readWorkspaceFile, validateWorkspacePath, writeWorkspaceFile } from '../lib/container/files';
@@ -1223,8 +1223,15 @@ export class ContainerCommand extends BaseCommand {
     // localhost (G2) are not the app's: forwarding them would put the branch's database on this
     // computer's port, over whatever runs there.
     // Read from the helper that runs the listeners, so the list is exactly what listens
-    const local = await ctx.backend.exec(helper.id, ['printenv', 'KUNJ_LOCAL_PORTS']).catch(() => ({ exitCode: 1, stdout: '' }));
-    const servicePorts = local.stdout.split(/\s+/).map(p => Number(p.split('=')[0])).filter(p => Number.isInteger(p) && p > 0);
+    // (printenv exits 1 when the helper has no services). When the helper cannot be asked, the ports
+    // the services record in their labels: never an empty list that would forward them all
+    const local = await ctx.backend.exec(helper.id, ['printenv', 'KUNJ_LOCAL_PORTS']).catch(() => null);
+    const servicePorts = local
+      ? local.stdout.split(/\s+/).map(p => Number(p.split('=')[0])).filter(p => Number.isInteger(p) && p > 0)
+      : describeServices([
+        ...(await findServices(ctx.backend, this.names(ctx, branch), { repoId: ctx.repo.id, branch })),
+        ...(await listShared(ctx.backend, ctx.repo.id)),
+      ]).flatMap(s => (s.port === null ? [] : [s.port]));
     const ignore = [...new Set([...autoForwardIgnore(ctx.config.container?.forward?.ignore, main.ports), ...servicePorts])];
     updateForwards(rs => [...others(rs), forwarderRecord(pid, main, 0, 0)]);
     if (!this.jsonMode) console.log(chalk.gray(`Forwarding the ports ${branch} listens on; press Ctrl-C to stop`));

@@ -214,6 +214,23 @@ describe('kunj serve: unary routes', () => {
     expect(fake.callsOf('createVolume')).toEqual([['v', { 'kunj.repo': 'r' }]]);
   });
 
+  it('joins and leaves a network only for a kunj container of the same repository', async () => {
+    fake.networks.set('net-r', { 'kunj.repo': 'r' });
+    fake.networks.set('net-other', { 'kunj.repo': 'other' });
+    fake.networks.set('plain', {});
+    fake.existing.push({ id: 's1', name: 'shared-db', state: 'running', image: 'i', createdAt: 't', labels: { 'kunj.repo': 'r', 'kunj.role': 'shared' }, ports: [] });
+    const join = (network: string, container: string) => request(port, 'POST', `/v1/networks/${network}/connect`, { container, aliases: ['db'] });
+    expect(await join('net-r', 'shared-db')).toMatchObject({ status: 200, body: { joined: true } });
+    expect((await join('net-r', 'shared-db')).body).toEqual({ joined: false });
+    expect((await join('net-other', 'shared-db')).status).toBe(403);
+    expect((await join('plain', 'shared-db')).status).toBe(403);
+    expect((await join('missing', 'shared-db')).status).toBe(403);
+    expect((await join('net-r', 'nobody')).status).toBe(403);
+    expect((await request(port, 'POST', '/v1/networks/net-r/disconnect', { container: 'shared-db' })).status).toBe(200);
+    expect((await request(port, 'POST', '/v1/networks/net-other/disconnect', { container: 'shared-db' })).status).toBe(403);
+    expect(fake.callsOf('connectNetwork')).toEqual([['net-r', 'shared-db', ['db']], ['net-r', 'shared-db', ['db']]]);
+  });
+
   it('removes kunj objects and refuses foreign ones; missing ones pass through', async () => {
     fake.existing.push({ id: 'c2', name: 'other', state: 'exited', image: 'i', createdAt: 't', labels: { app: 'db' }, ports: [] });
     fake.volumes.add('theirs');

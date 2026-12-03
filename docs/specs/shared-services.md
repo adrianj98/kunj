@@ -50,9 +50,10 @@ No branch label, so nothing that works per branch (branch prune, `servicesOf`, `
 - **Order**: shared services before the branch's own, and a branch service may depend on a shared one
   (that dependency is met before the branch services start). A shared service may not depend on a branch
   one (refused when the services are read).
-- **A service that becomes shared** on an existing container: the container's own copy is not touched on
-  a resume (a running one keeps answering to the name too, and a warning says
-  `kunj ct start --rebuild <branch>` removes it); `--rebuild` removes it as an undeclared service.
+- **A service that becomes shared** on an existing container: a resume stops the container's own copy
+  (it would answer to the same name), keeps its data, and warns that `kunj ct start --rebuild <branch>`
+  removes it. **The other way round**, a shared service the branch no longer declares as shared is taken
+  off the branch network on a resume.
 - **Stop** a branch container: the shared service keeps running (other branches may use it).
 - **Remove** a branch container: the shared service is disconnected from its network first (Docker
   refuses to remove a network with endpoints), then the branch is removed as before.
@@ -66,7 +67,14 @@ No branch label, so nothing that works per branch (branch prune, `servicesOf`, `
 ## Guard (kunj serve)
 
 `connectNetwork` and `disconnectNetwork` are new backend calls. On a `kunj serve` box both need a kunj
-network and a kunj container, like `remove`.
+network and a kunj container of the same repository (`kunj.repo` equal), so a client cannot join one
+repository's container to another's network.
+
+## forward --auto
+
+`forward --auto` never forwards the services' localhost ports. It reads them from the helper
+(`KUNJ_LOCAL_PORTS`); when the helper cannot be asked, from the ports the branch's services and the
+repository's shared services record in their labels, never from an empty list.
 
 ## Not in this step
 

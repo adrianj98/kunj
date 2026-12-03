@@ -785,6 +785,26 @@ describe('ContainerCommand', () => {
       expect(mockForwards).toEqual([]);
     });
 
+    it('forward --auto falls back to the services\' labels when the helper cannot be asked, never to no ignore', async () => {
+      const svc = (name: string, port: number, extra: Record<string, string>) => ({
+        id: `${name}-id`, name: `${containerNames('app', REPO_ID, 'feat').container}-svc-${name}`, image: 'x', state: 'running' as const, createdAt: '', ports: [],
+        labels: { 'kunj.repo': REPO_ID, 'kunj.service': name, 'kunj.options': JSON.stringify({ port, volumes: [] }), ...extra },
+      });
+      backend.existing = [mainContainer('feat'), helperContainer('feat'),
+        svc('db', 5432, { 'kunj.branch': 'feat', 'kunj.role': 'service' }),
+        { ...svc('cache', 6379, { 'kunj.role': 'shared' }), name: 'kunj-app-shared-cache-abc123' }];
+      backend.execErrors.set('printenv KUNJ_LOCAL_PORTS', new Error('helper is restarting'));
+      runAutoForward.mockImplementationOnce(async () => undefined);
+      const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+      try {
+        await new ContainerCommand().execute('forward', 'feat', [], { auto: true, json: true });
+      } finally {
+        exit.mockRestore();
+      }
+      const ignore = (runAutoForward.mock.calls[0][2] as { ignore: number[] }).ignore;
+      expect(ignore).toEqual(expect.arrayContaining([5432, 6379]));
+    });
+
     it('list JSON shows auto forwards with their pid', async () => {
       backend.existing = [mainContainer('feat')];
       (lifecycle.containerStatus as jest.Mock).mockResolvedValue({ agentRunning: false, head: null, ahead: 0, dirty: false, status: 'ok' });
