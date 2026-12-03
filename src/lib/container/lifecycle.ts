@@ -14,7 +14,7 @@ import { DEVCONTAINER_PATHS, DevcontainerSpec, parseDevcontainer } from './devco
 import { Blueprint, ResolvedBlueprint, SANDBOX_IMAGE_KEYWORD, SEED_DIR, computeBlueprintHash, resolveBlueprint } from './blueprint';
 import { Preset, orderTools, resolvePresets } from './presets';
 import { FoundSnapshot, findSnapshot, maintain, provisionNew } from './provision';
-import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, findServices, localPortsEnv, pidsLimitOf, recordedLocalServices, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
+import { ComposeSource, HELPER_PIDS_LIMIT, ServiceOwner, ServiceSpec, disconnectShared, ensureSharedServices, splitShared, findServices, localPortsEnv, pidsLimitOf, recordedLocalServices, resolveServices, resumeServices, serviceNames, serviceRemoval, servicesOf, startServices, stopServices, warnStoppedServices } from './services';
 import { SEED_MARKER, hostGitIdentity, inspectOrigin, originPort, pushBranch, refExistsOnOrigin, seedScript } from './seed';
 import {
   CLAUDE_AUTH_KEYS,
@@ -589,7 +589,7 @@ async function seedIfNeeded(
 
 async function extractInto(backend: ContainerBackend, id: string, user: string, dir: string, tar: NodeJS.ReadableStream): Promise<void> {
   // tar as the user so the files belong to them (docker cp would make them root's)
-  const r = await backend.exec(id, ['sh', '-c', 'mkdir -p "$1" && tar -xf - -C "$1"', 'sh', dir], {
+  const r = await backend.exec(id, ['sh', '-c', 'mkdir -p "$1" && tar -mxf - -C "$1"', 'sh', dir], {
     user: user || undefined,
     stdin: tar,
   });
@@ -953,6 +953,9 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
   // What this run created, and so what a failure removes. Volumes kept by `remove --keep-volumes`
   // existed before and are never removed here.
   const created: { containers: string[]; volumes: string[]; networks: string[] } = { containers: [], volumes: [], networks: [] };
+  // Shared services joined to the branch network by this start: a rollback takes them off it, never removes them
+  const sharedJoined: string[] = [];
+  const split = splitShared(services);
   // Set once the firewall is in place; a main container running before that is unfirewalled
   let mainRun = false;
   let cachesPulled = false;
@@ -1008,7 +1011,18 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
     // Services before the branch container, so they are up (and healthy) before seed and setup.
     // --rebuild recreates them on their kept volumes, as it does the branch container.
     await step('docker', () =>
-      startServices(backend, names, repo.id, labelBranch, services, {
+      ensureSharedServices(backend, split.shared, {
+        repoName: repo.name,
+        repoId: repo.id,
+        network: names.network,
+        warn,
+        kunjVersion: options.kunjVersion,
+        pidsLimit: pidsLimitOf(options.config.container),
+        joined: sharedJoined,
+        ...options.serviceHealth,
+      }));
+    await step('docker', () =>
+      startServices(backend, names, repo.id, labelBranch, split.branch, {
         warn,
         kunjVersion: options.kunjVersion,
         pidsLimit: pidsLimitOf(options.config.container),
@@ -1158,6 +1172,7 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
       }
     }
     if (!options.keepOnError) {
+      for (const c of sharedJoined) await backend.disconnectNetwork(names.network, c).catch(() => undefined);
       try {
         await backend.remove({
           containers: created.containers,
@@ -1290,7 +1305,13 @@ async function resume(
   // stopped one; `open` (keepStaleHelper) leaves a running one alone
   let keepHelper = helperRunning && (helper.image === NETHELPER_TAG(options.kunjVersion) || options.keepStaleHelper === true);
   // A service declared since needs a localhost listener, which only a new helper starts (G2)
-  const newServices = (declared ?? []).filter(d => !services.some(c => c.labels[LABEL.service] === d.name));
+  const split = splitShared(declared ?? []);
+  const newServices = split.branch.filter(d => !services.some(c => c.labels[LABEL.service] === d.name));
+  for (const s of split.shared) {
+    if (services.some(c => c.labels[LABEL.service] === s.name && c.state === 'running')) {
+      warn(`Service ${s.name} is now shared, but this container still runs its own; kunj ct start --rebuild ${options.branch} removes it`);
+    }
+  }
   if (keepHelper && !options.keepStaleHelper && localPortsEnv(newServices)) keepHelper = false;
 
   // The service containers this call started (or created), stopped again when the resume fails
@@ -1303,9 +1324,15 @@ async function resume(
     // Before the branch container, as on a new start; a service that will not start fails the start
     const health = { warn, ...options.serviceHealth, started: startedServices };
     await step('docker', () => resumeServices(backend, services.filter(c => !declaredNames.has(c.name)), health));
-    if (declared?.length) {
+    const joined = await step('docker', () => ensureSharedServices(backend, split.shared, {
+      repoName: repo.name, repoId: repo.id, network: names.network, kunjVersion: options.kunjVersion,
+      pidsLimit: pidsLimitOf(options.config.container), ...health,
+    }));
+    // A shared service that joined just now needs a localhost listener, which only a new helper starts
+    if (keepHelper && !options.keepStaleHelper && localPortsEnv(joined)) keepHelper = false;
+    if (split.branch.length) {
       await step('docker', () =>
-        startServices(backend, names, repo.id, labelBranch, declared, { ...health, kunjVersion: options.kunjVersion, pidsLimit: pidsLimitOf(options.config.container) }));
+        startServices(backend, names, repo.id, labelBranch, split.branch, { ...health, kunjVersion: options.kunjVersion, pidsLimit: pidsLimitOf(options.config.container) }));
     }
     if (mainWasRunning && helperRunning && !keepHelper) {
       // The old helper keeps the firewall up meanwhile: without the new image, keep it and carry on
@@ -1340,7 +1367,7 @@ async function resume(
 
     if (mainWasRunning) stopHelperUsers(main, warn, options.registryFiles);
     helperStep = true;
-    const localPorts = localPortsEnv([...recordedLocalServices(services), ...newServices]);
+    const localPorts = localPortsEnv([...split.shared, ...recordedLocalServices(services), ...newServices]);
     await bringUp(backend, names, main, helperEnv(options, origin, env, dind !== 'off', localPorts), options.kunjVersion, warn, state);
     ready = true;
     // A running container whose helper was only out of date: nothing else to do
@@ -1572,6 +1599,8 @@ export async function removeContainer(
   // Services and their data go with the branch; the guard above is about the branch's work only
   const owner = opts.owner ?? (await serviceOwner(backend, names));
   const services = serviceRemoval(owner ? await findServices(backend, names, owner) : [], opts.keepVolumes);
+  // Docker refuses to remove a network a shared service is still on
+  await disconnectShared(backend, owner?.repoId, names.network);
   await backend.remove({
     containers: [names.helper, names.container, ...services.containers],
     // The docker volume exists only with Docker-in-Docker; removing a missing volume is not an error

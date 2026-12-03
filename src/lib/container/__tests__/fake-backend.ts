@@ -110,6 +110,22 @@ export class FakeBackend implements ContainerBackend {
     this.networks.set(name, labels);
   }
 
+  /** network -> container -> aliases, from connectNetwork */
+  connections = new Map<string, Map<string, string[]>>();
+
+  async connectNetwork(network: string, container: string, aliases: string[]): Promise<boolean> {
+    this.record('connectNetwork', [network, container, aliases]);
+    if (!this.connections.has(network)) this.connections.set(network, new Map());
+    if (this.connections.get(network)!.has(container)) return false;
+    this.connections.get(network)!.set(container, aliases);
+    return true;
+  }
+
+  async disconnectNetwork(network: string, container: string): Promise<void> {
+    this.record('disconnectNetwork', [network, container]);
+    this.connections.get(network)?.delete(container);
+  }
+
   async createVolume(name: string, labels: Labels): Promise<void> {
     this.record('createVolume', [name, labels]);
     this.volumes.add(name);

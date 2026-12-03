@@ -154,6 +154,23 @@ export function createServeServer(opts: ServeOptions): ServeServer {
     await backend.createNetwork(name, labels);
     return {};
   });
+  // A kunj network and a kunj container only (shared services, docs/specs/shared-services.md)
+  route('POST', '/v1/networks/:name/connect', async (req, p) => {
+    const body = await readJsonBody(req);
+    const container = expect<string>(body.container, isString, 'container');
+    const aliases = expect<string[]>(body.aliases, (v: unknown): v is string[] => Array.isArray(v) && v.every(isString), 'aliases');
+    await guard.network(p.name);
+    await guard.container(container);
+    return { joined: await backend.connectNetwork(p.name, container, aliases) };
+  });
+  route('POST', '/v1/networks/:name/disconnect', async (req, p) => {
+    const body = await readJsonBody(req);
+    const container = expect<string>(body.container, isString, 'container');
+    await guard.network(p.name);
+    await guard.container(container);
+    await backend.disconnectNetwork(p.name, container);
+    return {};
+  });
   route('GET', '/v1/networks', async (_req, _p, url) => {
     return backend.listNetworks(parseLabelQuery(url.searchParams));
   });

@@ -170,6 +170,10 @@ export interface ContainerBackend {
   /** Idempotent: an image that is already gone is not a failure. */
   removeImage(tag: string): Promise<void>;
   createNetwork(name: string, labels: Labels): Promise<void>;
+  /** Joins a container to another network under `aliases`: true when it joined, false when it was already on it. */
+  connectNetwork(network: string, container: string, aliases: string[]): Promise<boolean>;
+  /** Leaves a network; a container that is not on it (or is gone) is not a failure. */
+  disconnectNetwork(network: string, container: string): Promise<void>;
   createVolume(name: string, labels: Labels): Promise<void>;
   volumeExists(name: string): Promise<boolean>;
   /** Volumes carrying all of `filter`'s labels, with their exact labels. */

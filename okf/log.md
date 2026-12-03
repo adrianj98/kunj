@@ -203,3 +203,4 @@
 - Remote parity gap analysis (docs/specs/remote-parity.md), alertd-core as the example; no code changed. Page updated: none.
 - Preset host halves (`<name>.host.sh`, run on the laptop, files delivered to the container home, refreshed) and the built-in `aws` preset. Page updated: containers/presets.md.
 - Services on the branch container's localhost (helper socat listeners, `localhost` service key). Page updated: containers/services.md.
+- Shared services (`"shared": true`, one per repository per Docker host, joined to every branch network). Page updated: containers/services.md.

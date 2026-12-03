@@ -5,7 +5,8 @@
 // added capabilities, no published ports.
 import { ContainerBackend, ContainerInfo, ContainerSpec, ExecTimeoutError, Labels, isImageRef } from './backend';
 import { ContainerError } from './errors';
-import { ContainerNames, LABEL, labelsFor, optionsLabel } from './names';
+import { createHash } from 'crypto';
+import { ContainerNames, LABEL, dockerSafe, labelsFor, optionsLabel } from './names';
 
 export interface ServiceSpec {
   name: string;
@@ -21,6 +22,8 @@ export interface ServiceSpec {
   memory?: string;
   /** false: no listener on the branch container's localhost:<port> (localPortsEnv); on by default */
   localhost?: boolean;
+  /** One container per repository per Docker host, joined to every branch network (docs/specs/shared-services.md) */
+  shared?: true;
 }
 
 /** A docker memory size (512m, 2g, 1.5GiB): digits and a unit, so it can never become an option. */
@@ -41,7 +44,7 @@ export const HELPER_PIDS_LIMIT = 512;
 export const SERVICE_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const VOLUME_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const KEYS = new Set(['image', 'env', 'command', 'port', 'healthcheck', 'volumes', 'dependsOn', 'memory', 'localhost']);
+const KEYS = new Set(['image', 'env', 'command', 'port', 'healthcheck', 'volumes', 'dependsOn', 'memory', 'localhost', 'shared']);
 
 export const HEALTH_TIMEOUT_MS = 120_000;
 export const HEALTH_INTERVAL_MS = 2_000;
@@ -69,7 +72,7 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
     if (!SERVICE_NAME.test(name)) throw new ContainerError(`${where}: a service name may only use a-z, 0-9 and -.`);
     if (!isRecord(def)) throw new ContainerError(`${where} must be an object with at least an image, e.g. {"image": "redis:7"}.`);
     const unknown = Object.keys(def).filter(k => !KEYS.has(k));
-    if (unknown.length) throw new ContainerError(`${where}: unsupported keys ${unknown.sort().join(', ')}. A service may set image, env, command, port, healthcheck, volumes, dependsOn, memory, localhost.`);
+    if (unknown.length) throw new ContainerError(`${where}: unsupported keys ${unknown.sort().join(', ')}. A service may set image, env, command, port, healthcheck, volumes, dependsOn, memory, localhost, shared.`);
     if (typeof def.image !== 'string' || !def.image.trim()) throw new ContainerError(`${where}: image is required, e.g. "image": "postgres:16".`);
     if (!isImageRef(def.image.trim())) throw new ContainerError(`${where}: image "${def.image}" is not a valid image reference.`);
 
@@ -105,6 +108,8 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
       throw new ContainerError(`${where}: memory must be a size such as "512m" or "2g".`);
     }
     if (def.localhost !== undefined && typeof def.localhost !== 'boolean') throw new ContainerError(`${where}: localhost must be true or false.`);
+    // true: fully shared data, every branch sees the same; other sharing modes would be named values
+    if (def.shared !== undefined && typeof def.shared !== 'boolean') throw new ContainerError(`${where}: shared must be true or false.`);
     if (def.dependsOn !== undefined && !isStringArray(def.dependsOn)) throw new ContainerError(`${where}: dependsOn must be an array of service names, e.g. ["postgres"].`);
 
     services.push({
@@ -115,6 +120,7 @@ export function parseServices(raw: unknown, source: string): ServiceSpec[] {
       ...(def.port !== undefined ? { port: def.port as number } : {}),
       ...(def.healthcheck ? { healthcheck: def.healthcheck as string } : {}),
       ...(def.localhost === false ? { localhost: false } : {}),
+      ...(def.shared === true ? { shared: true as const } : {}),
       volumes,
       dependsOn: (def.dependsOn as string[] | undefined) ?? [],
       ...(def.memory !== undefined ? { memory: def.memory as string } : {}),
@@ -290,6 +296,9 @@ export function serviceOrder(services: ServiceSpec[]): ServiceSpec[] {
   const byName = new Map(services.map(s => [s.name, s]));
   for (const s of services) {
     for (const d of s.dependsOn) if (!byName.has(d)) throw new ContainerError(`Service ${s.name} depends on unknown service ${d}. Declare ${d} or remove it from dependsOn.`);
+    for (const d of s.dependsOn) {
+      if (s.shared && !byName.get(d)!.shared) throw new ContainerError(`Service ${s.name} is shared, so it cannot depend on ${d}, which is not: make ${d} shared too, or ${s.name} not shared.`);
+    }
   }
   const ordered: ServiceSpec[] = [];
   const state = new Map<string, 'visiting' | 'done'>();
@@ -362,6 +371,148 @@ export function recordedLocalServices(found: ContainerInfo[]): Array<{ name: str
 /** Resource limits of a service container besides its own `memory`: container.pidsLimit (0 = none). */
 export interface ServiceLimits {
   pidsLimit?: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared services: one container per repository per Docker host, no branch label
+
+export const SHARED_ROLE = 'shared';
+
+/** The branch services and the shared ones; a branch service's dependsOn on a shared one is met before it starts. */
+export function splitShared(services: ServiceSpec[]): { branch: ServiceSpec[]; shared: ServiceSpec[] } {
+  const shared = services.filter(s => s.shared);
+  const sharedNames = new Set(shared.map(s => s.name));
+  const branch = services.filter(s => !s.shared).map(s => ({ ...s, dependsOn: s.dependsOn.filter(d => !sharedNames.has(d)) }));
+  return { branch, shared };
+}
+
+export function sharedNames(repoName: string, repoId: string, svc: string): { container: string; network: string; volume: (v: string) => string } {
+  const hash = createHash('sha1').update(repoId).digest('hex').slice(0, 6);
+  const base = `kunj-${dockerSafe(repoName).slice(0, 30).replace(/[-.]+$/, '')}-shared`;
+  const container = `${base}-${svc}-${hash}`;
+  return { container, network: `${base}-${hash}-net`, volume: (v: string) => `${container}-${v}` };
+}
+
+function sharedLabels(repoId: string, extra: Labels): Labels {
+  return { [LABEL.repo]: repoId, [LABEL.role]: SHARED_ROLE, ...extra };
+}
+
+/** A shared service's run spec: as a branch service's, on the repository's shared network, no branch label. */
+export function sharedRunSpec(repoName: string, repoId: string, svc: ServiceSpec, kunjVersion = '', limits: ServiceLimits = {}): ContainerSpec {
+  const sn = sharedNames(repoName, repoId, svc.name);
+  const volumes = Object.entries(svc.volumes).map(([v, p]) => ({ name: sn.volume(v), path: p }));
+  const record: ServiceRecord = {
+    port: svc.port,
+    healthcheck: svc.healthcheck,
+    volumes: volumes.map(v => v.name),
+    ...(svc.localhost === false ? { localhost: false as const } : {}),
+  };
+  return {
+    name: sn.container,
+    image: svc.image,
+    labels: sharedLabels(repoId, { [LABEL.service]: svc.name, [LABEL.version]: kunjVersion, [LABEL.options]: JSON.stringify(record) }),
+    env: { ...svc.env },
+    network: sn.network,
+    aliases: [svc.name],
+    workdir: '',
+    volumes,
+    publish: [],
+    ...(svc.memory ? { memory: svc.memory } : {}),
+    ...(limits.pidsLimit ? { pidsLimit: limits.pidsLimit } : {}),
+    init: false,
+    command: svc.command ?? [],
+  };
+}
+
+export async function listShared(backend: ContainerBackend, repoId: string): Promise<ContainerInfo[]> {
+  return backend.list(sharedLabels(repoId, {}));
+}
+
+export interface SharedContext {
+  repoName: string;
+  repoId: string;
+  /** The branch network the shared services join under their names */
+  network: string;
+  warn: (msg: string) => void;
+  kunjVersion?: string;
+  pidsLimit?: number;
+  timeoutMs?: number;
+  intervalMs?: number;
+  /** Filled with each shared container this call joined to `network` for the first time */
+  joined?: string[];
+}
+
+/**
+ * Creates (or starts) each shared service and joins it to the branch network under its name. Never
+ * removes or replaces one: other branches may be using it. Returns the services that newly joined.
+ */
+export async function ensureSharedServices(backend: ContainerBackend, shared: ServiceSpec[], ctx: SharedContext): Promise<ServiceSpec[]> {
+  if (!shared.length) return [];
+  const { network } = sharedNames(ctx.repoName, ctx.repoId, '');
+  const netLabels = sharedLabels(ctx.repoId, ctx.kunjVersion ? { [LABEL.version]: ctx.kunjVersion } : {});
+  if (!(await backend.listNetworks(sharedLabels(ctx.repoId, {}))).some(n => n.name === network)) {
+    try {
+      await backend.createNetwork(network, netLabels);
+    } catch (err) {
+      if (!/already exists/i.test(message(err))) throw err; // two starts at once
+    }
+  }
+  const existing = new Map((await listShared(backend, ctx.repoId)).map(c => [c.name, c]));
+  const joined: ServiceSpec[] = [];
+  for (const svc of serviceOrder(shared)) {
+    const spec = sharedRunSpec(ctx.repoName, ctx.repoId, svc, ctx.kunjVersion, { pidsLimit: ctx.pidsLimit });
+    let found = existing.get(spec.name);
+    let id: string | null = null;
+    if (!found) {
+      for (const v of spec.volumes) {
+        if (await backend.volumeExists(v.name)) continue;
+        try {
+          await backend.createVolume(v.name, sharedLabels(ctx.repoId, { [LABEL.service]: svc.name }));
+        } catch (err) {
+          if (!/already exists/i.test(message(err))) throw err;
+        }
+      }
+      try {
+        id = await backend.run(spec);
+      } catch (err) {
+        // Another start made it a moment ago: use that one
+        found = (await listShared(backend, ctx.repoId)).find(c => c.name === spec.name);
+        if (!found) throw err;
+      }
+    }
+    if (found) {
+      if (found.image !== svc.image) {
+        ctx.warn(`Shared service ${svc.name} runs ${found.image}, not ${svc.image}: it is kept, other branches may use it (docker rm -f ${found.name} to replace it)`);
+      }
+      if (found.state !== 'running') {
+        await backend.start(found.id);
+        id = found.id;
+      }
+    }
+    if (id) await waitHealthy(backend, id, svc, ctx);
+    if (await backend.connectNetwork(ctx.network, spec.name, [svc.name])) {
+      joined.push(svc);
+      ctx.joined?.push(spec.name);
+    }
+  }
+  return joined;
+}
+
+/** Takes every shared service of the repository off a branch network, before it is removed. Never fails. */
+export async function disconnectShared(backend: ContainerBackend, repoId: string | undefined, network: string): Promise<void> {
+  let shared: ContainerInfo[];
+  try {
+    shared = await backend.list(repoId ? sharedLabels(repoId, {}) : { [LABEL.role]: SHARED_ROLE });
+  } catch {
+    return;
+  }
+  for (const c of shared) {
+    try {
+      await backend.disconnectNetwork(network, c.name);
+    } catch {
+      // The network removal that follows says what is wrong
+    }
+  }
 }
 
 /** The run spec of one service: nothing from the host, on the branch network under its own name. */

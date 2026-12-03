@@ -224,6 +224,14 @@ export class RemoteKunjBackend implements ContainerBackend {
     await this.json('POST', '/v1/networks', { name, labels });
   }
 
+  async connectNetwork(network: string, container: string, aliases: string[]): Promise<boolean> {
+    return (await this.json('POST', `/v1/networks/${encodeURIComponent(network)}/connect`, { container, aliases })).joined === true;
+  }
+
+  async disconnectNetwork(network: string, container: string): Promise<void> {
+    await this.json('POST', `/v1/networks/${encodeURIComponent(network)}/disconnect`, { container });
+  }
+
   async createVolume(name: string, labels: Labels): Promise<void> {
     await this.json('POST', '/v1/volumes', { name, labels });
   }

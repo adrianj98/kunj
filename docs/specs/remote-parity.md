@@ -16,7 +16,7 @@ repository are left out on purpose: this repository is public.
 | G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); works on alertd-core (2026-12-03) |
 | G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); works on alertd-core (2026-12-03) |
 | G3–G12 below | To do |
-| G13 shared services | To do, after the alertd-core test |
+| G13 shared services | Built ([shared-services.md](shared-services.md)); not yet tried on alertd-core |
 
 ## What "the same" means for alertd-core
 

@@ -2,6 +2,16 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-03 — Shared services (G13)
+
+Why: you asked for one database for every branch container instead of one each, fully shared.
+- `"shared": true` on a service: one container and volume set per repository per Docker host, joined to
+  every branch network as its name (`ensureSharedServices`, new backend calls `connectNetwork` /
+  `disconnectNetwork`, a kunj serve route for each). Remove, rollback and prune disconnect it first;
+  prune removes it once no branch container of the repo is left (volumes only with --force).
+- Files copied into containers (keep files, container.files, preset host halves) now get the current
+  time instead of 1970 (`tar -m`).
+
 ## 2026-12-03 — G1 and G2 tried on alertd-core
 
 Why: to see the parity work hold on the real repository before building more.

@@ -393,7 +393,10 @@ the network and before the branch container (health check polled up to 120 s, th
 they are in its rollback list; `resume` starts stopped ones and creates newly declared ones (never
 removes one; a failed resume stops the ones it started), `--rebuild` removes undeclared ones with their
 volumes unless `--keep-volumes`, `stopContainer` stops them and
-`removeContainer` deletes them and the volumes in their label. Never give a service host env, a
+`removeContainer` deletes them and the volumes in their label. A service with `"shared": true` is one container per
+repository per Docker host (`kunj.role=shared`, no branch label, `ensureSharedServices()`), joined to each branch
+network with `connectNetwork` and taken off it (`disconnectShared()`) before a branch network is removed; only
+`ct prune` removes it, once no main container of the repository is left (docs/specs/shared-services.md). Never give a service host env, a
 bind mount, a capability or `--privileged`: its image is chosen by the branch.
 
 **Editor:** `kunj ct open` resumes through `startOrResume()` (never rebuilds) when `needsResume()` says the container,

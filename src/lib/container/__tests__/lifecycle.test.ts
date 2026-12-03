@@ -288,7 +288,7 @@ describe('startContainer', () => {
     const seedAt = execs.findIndex(a => (a[1] as string[])[2]?.startsWith('set -e'));
     expect(tarAt).toBeGreaterThan(-1);
     expect(tarAt).toBeLessThan(seedAt);
-    expect((execs[tarAt][1] as string[])[2]).toContain('tar -xf -');
+    expect((execs[tarAt][1] as string[])[2]).toMatch(/tar -m?xf -/);
     const tar = b.stdinData[tarAt]!;
     expect(tar).toContain('git-credential-kunj');
     expect(tar).toContain('KUNJ_CREDENTIAL_HOST');
@@ -310,7 +310,7 @@ describe('startContainer', () => {
     await startContainer(b, options({ bundle: { hostPath, containerPath: '/tmp/kunj-origin.bundle' } }));
     const execs = b.callsOf('exec');
     const argv = (i: number) => execs[i][1] as string[];
-    const tarAt = execs.findIndex(a => (a[1] as string[])[2]?.includes('tar -xf -') && (a[1] as string[]).includes('/tmp'));
+    const tarAt = execs.findIndex(a => (a[1] as string[])[2]?.match(/tar -m?xf -/) && (a[1] as string[]).includes('/tmp'));
     const seedAt = execs.findIndex(a => (a[1] as string[])[2]?.startsWith('set -e'));
     const rmAt = execs.findIndex(a => (a[1] as string[]).join(' ') === 'rm -f /tmp/kunj-origin.bundle');
     expect(tarAt).toBeGreaterThan(-1);
@@ -870,7 +870,7 @@ describe('startContainer', () => {
     }));
     expect(result.keptFiles).toEqual(['config/.env']);
     expect(result.copiedFiles).toEqual(['/home/dev/.aws/config']);
-    const tarCalls = b.callsOf('exec').filter(a => (a[1] as string[]).some(x => x.includes('tar -xf')));
+    const tarCalls = b.callsOf('exec').filter(a => (a[1] as string[]).some(x => /tar -m?xf/.test(x)));
     expect(tarCalls.map(a => (a[1] as string[]).slice(-1)[0])).toEqual(['/home/dev/.kunj/bin', '/workspace', '/home/dev/.aws']);
     expect(b.stdinData.filter(Boolean).join('')).toContain('SECRET=1');
   });
@@ -907,7 +907,7 @@ describe('startContainer', () => {
     const both = { container: { files: [`${skills}:~/.claude/skills`, `${tmp}/aws-config:~/.aws/config`] } } as KunjConfig;
     const partly = backend();
     partly.existing = [info({}), helperInfo({})];
-    partly.execHandler = (_id, cmd) => (cmd.some(x => x.includes('tar -xf')) && cmd[cmd.length - 1].endsWith('/.claude/skills') ? Promise.resolve({ exitCode: 2, stdout: '' }) : undefined);
+    partly.execHandler = (_id, cmd) => (cmd.some(x => /tar -m?xf/.test(x)) && cmd[cmd.length - 1].endsWith('/.claude/skills') ? Promise.resolve({ exitCode: 2, stdout: '' }) : undefined);
     const warnings: string[] = [];
     const second = await startContainer(partly, options({ config: both, warn: (m: string) => warnings.push(m) }));
     expect(second.seeded).toBe(false);
@@ -1438,7 +1438,7 @@ describe('blueprint start', () => {
 
     const cmds = execCmds(b);
     const seedAt = cmds.findIndex(c => c.startsWith('sh -c set -e'));
-    const keepAt = cmds.findIndex(c => c.includes('tar -xf') && c.endsWith(' /workspace'));
+    const keepAt = cmds.findIndex(c => /tar -m?xf/.test(c) && c.endsWith(' /workspace'));
     const presetsAt = cmds.findIndex(c => c.includes('/tmp/kunj-presets'));
     const order = ['sh -lc yarn install --immutable', 'sh -lc yarn build'].map(c => cmds.indexOf(c));
     expect(seedAt).toBeGreaterThan(-1);
@@ -1743,6 +1743,42 @@ describe('services', () => {
       volumes: [names.workspaceVolume, names.homeVolume, PG_DATA],
       networks: [names.network],
     }]]);
+  });
+
+  it('a shared service runs once for the repository, joins the branch network and is on localhost', async () => {
+    const shared = { postgres: { ...SERVICES.postgres, shared: true } };
+    const b = backend();
+    const result = await startContainer(b, options({ config: { container: { services: shared } } as unknown as KunjConfig }));
+    const pg = runSpecs(b).find(s => /-shared-postgres-/.test(s.name))!;
+    expect(pg.labels).toMatchObject({ [LABEL.role]: 'shared', [LABEL.service]: 'postgres' });
+    expect(pg.labels).not.toHaveProperty(LABEL.branch);
+    expect(pg.network).not.toBe(names.network);
+    expect(runSpecs(b).some(s => s.name === PG)).toBe(false);
+    expect(b.callsOf('connectNetwork')).toEqual([[names.network, pg.name, ['postgres']]]);
+    expect(runSpecs(b).find(s => s.name === names.helper)!.env.KUNJ_LOCAL_PORTS).toBe('5432=postgres:5432');
+    expect(result.services).toEqual(['postgres']);
+
+    // A failed start takes it off the branch network and never removes it or its volume
+    const f = backend();
+    const real = f.exec.bind(f);
+    f.exec = async (id: string, cmd: string[], io?: ExecIO) => {
+      const r = await real(id, cmd, io);
+      return cmd[0] === 'sh' && cmd[1] === '-c' && cmd[2].startsWith('set -e') ? { exitCode: 1, stdout: '' } : r;
+    };
+    await expect(startContainer(f, options({ config: { container: { services: shared } } as unknown as KunjConfig }))).rejects.toMatchObject({ code: 'seed' });
+    expect(f.callsOf('disconnectNetwork')).toEqual([[names.network, pg.name]]);
+    const removed = f.callsOf('remove')[0][0] as { containers: string[]; volumes: string[] };
+    expect(removed.containers.some(c => c.includes('-shared-'))).toBe(false);
+    expect(removed.volumes.some(v => v.includes('-shared-'))).toBe(false);
+  });
+
+  it('remove takes the shared services off the branch network before removing it', async () => {
+    const b = backend();
+    b.existing = [info({}), { ...info({}), id: 'sh-id', name: 'kunj-app-shared-postgres-abc123', labels: { [LABEL.repo]: REPO.id, [LABEL.role]: 'shared', [LABEL.service]: 'postgres' } }];
+    await removeContainer(b, names, { user: 'node', kunjVersion: VERSION, force: true, keepVolumes: false, owner: { repoId: REPO.id, branch: BRANCH } });
+    const m = b.methods();
+    expect(b.callsOf('disconnectNetwork')).toEqual([[names.network, 'kunj-app-shared-postgres-abc123']]);
+    expect(m.indexOf('disconnectNetwork')).toBeLessThan(m.indexOf('remove'));
   });
 
   it('rollback when a service fails to run removes what was created so far', async () => {

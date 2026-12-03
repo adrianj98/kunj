@@ -148,6 +148,12 @@ export class Guard {
     }
   }
 
+  /** A network that is joined or left must exist and be kunj's. */
+  async network(name: string): Promise<void> {
+    const labels = (await this.lookup.networks()).find(n => n.name === name)?.labels;
+    if (!isKunjLabels(labels)) throw refused(`network ${name} is not kunj's`);
+  }
+
   /** Labels of a volume or network being created. */
   createLabels(kind: 'volume' | 'network', labels: Labels): void {
     if (!isKunjLabels(labels)) throw refused(`a ${kind} must carry the kunj.repo label`);

@@ -132,7 +132,7 @@ export async function runHostHalf(
 // as credential_process never sees a half-written file. umask 077: files 0600, directories 0700.
 // $1 is the staging prefix; the names come from collectOutput (SAFE_PATH), one per line.
 export const DELIVER_SCRIPT =
-  'umask 077 && t=$(mktemp -d "$HOME/.kunj-host.XXXXXX") && tar -xf - -C "$t" && ' +
+  'umask 077 && t=$(mktemp -d "$HOME/.kunj-host.XXXXXX") && tar -mxf - -C "$t" && ' +
   '(cd "$t" && find . -type f | while IFS= read -r f; do mkdir -p "$HOME/$(dirname "$f")" && mv -f "$f" "$HOME/$f" || exit 1; done); ' +
   'r=$?; rm -rf "$t"; exit $r';
 

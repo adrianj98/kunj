@@ -412,6 +412,19 @@ export class LocalDockerBackend implements ContainerBackend {
     await this.checked(['network', 'create', ...labelArgs(labels), name]);
   }
 
+  async connectNetwork(network: string, container: string, aliases: string[]): Promise<boolean> {
+    const out = await this.spawnDocker(['network', 'connect', ...aliases.flatMap(a => ['--alias', a]), network, container]);
+    if (out.code === 0) return true;
+    if (/already exists in network/i.test(out.stderr)) return false;
+    throw new ContainerError(`docker network connect failed: ${firstLine(out)}`);
+  }
+
+  async disconnectNetwork(network: string, container: string): Promise<void> {
+    const out = await this.spawnDocker(['network', 'disconnect', '--force', network, container]);
+    if (out.code === 0 || /is not connected|No such (container|network)|not found/i.test(out.stderr)) return;
+    throw new ContainerError(`docker network disconnect failed: ${firstLine(out)}`);
+  }
+
   async createVolume(name: string, labels: Labels): Promise<void> {
     await this.checked(['volume', 'create', ...labelArgs(labels), name]);
   }

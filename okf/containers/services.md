@@ -109,6 +109,18 @@ on `127.0.0.1:<port>` and `[::1]:<port>` leading to `<service>:<port>`, before i
 `recordedLocalServices()`). The branch container shares the helper's network namespace, so this is its
 own localhost and it gains no capability. `kunj ct forward --auto` adds these ports to its ignore list.
 
+# Shared services
+
+`"shared": true` (docs/specs/shared-services.md): one container per repository per Docker host,
+`sharedNames()` = `kunj-<repo>-shared-<svc>-<hash of repo id>` on its own network, labels `kunj.repo`,
+`kunj.role=shared`, `kunj.service`, no branch. `ensureSharedServices()` creates or starts it (never
+replaces one: other branches may use it; a changed image is a warning) and joins it to the branch network
+under its name with `connectNetwork` (true when it newly joined, which on a resume replaces a current
+helper for the localhost listener). `splitShared()` keeps them out of `startServices`; a branch service may
+depend on a shared one, not the reverse. Remove, rollback and prune's orphan network removal call
+`disconnectShared()` first (Docker refuses a network with endpoints). `findOrphans()` takes shared objects
+once the repository has no main container and nothing shared is younger than `ORPHAN_GRACE_MS`.
+
 # Related Concepts
 
 * [Lifecycle](/containers/lifecycle.md) - start order, rollback, remove guard

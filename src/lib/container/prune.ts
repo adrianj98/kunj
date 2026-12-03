@@ -14,6 +14,7 @@ import { ContainerBackend, ContainerInfo, LabelledObject } from './backend';
 import { ContainerNames, LABEL, isMain, namesOfContainer, optionsLabel } from './names';
 import { RemoveGuard, describeGuard } from './env';
 import { inspectForRemove, removeContainer } from './lifecycle';
+import { SHARED_ROLE, disconnectShared } from './services';
 import { NETHELPER_IMAGE, SANDBOX_IMAGE } from './image';
 import { SNAPSHOT_REPO } from './blueprint';
 import { DIND_IMAGE } from './dind';
@@ -163,10 +164,15 @@ export function findOrphans(containers: ContainerInfo[], volumes: LabelledObject
     const key = ownerKey(labels);
     return key !== null && !owners.has(key);
   };
+  // Shared services (no branch label) go once the repository has no branch left on this Docker host:
+  // no main container and nothing of a branch starting (a start creates its shared services first)
+  const shared = (labels: Record<string, string>) => labels[LABEL.role] === SHARED_ROLE;
+  const sharedUnused = owners.size === 0 && ![...containers, ...volumes, ...networks].some(o => shared(o.labels) && young(o.createdAt));
+  const goes = (labels: Record<string, string>) => orphaned(labels) || (sharedUnused && shared(labels));
   return [
-    ...containers.filter(c => !isMainContainer(c) && orphaned(c.labels)).map(c => ({ kind: 'container' as const, name: c.name })),
-    ...volumes.filter(v => orphaned(v.labels)).map(v => ({ kind: 'volume' as const, name: v.name })),
-    ...networks.filter(v => orphaned(v.labels)).map(v => ({ kind: 'network' as const, name: v.name })),
+    ...containers.filter(c => !isMainContainer(c) && goes(c.labels)).map(c => ({ kind: 'container' as const, name: c.name })),
+    ...volumes.filter(v => goes(v.labels)).map(v => ({ kind: 'volume' as const, name: v.name })),
+    ...networks.filter(v => goes(v.labels)).map(v => ({ kind: 'network' as const, name: v.name })),
   ];
 }
 
@@ -321,7 +327,10 @@ export async function applyPrune(
   for (const kind of ['container', 'volume', 'network'] as const) {
     for (const o of plan.orphans.filter(o => o.kind === kind && !o.kept)) {
       const ids = kind === 'container' ? { containers: [o.name] } : kind === 'volume' ? { volumes: [o.name] } : { networks: [o.name] };
-      await attempt(o.name, () => backend.remove(ids));
+      await attempt(o.name, async () => {
+        if (kind === 'network') await disconnectShared(backend, ctx.repoId, o.name);
+        await backend.remove(ids);
+      });
     }
   }
   for (const tag of plan.images) await attempt(tag, () => backend.removeImage(tag));

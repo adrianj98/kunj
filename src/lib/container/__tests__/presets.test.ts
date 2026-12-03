@@ -121,7 +121,7 @@ describe('presets', () => {
     expect(execs.some(([, cmd]) => cmd.some(a => a.includes('KUNJ_TOOL_VERSION=')))).toBe(false);
 
     // The first exec extracts the scripts, _lib.sh and the env files into the preset dir
-    expect(execs[0][1]).toEqual(['sh', '-c', expect.stringContaining('tar -xf -'), 'sh', PRESET_DIR]);
+    expect(execs[0][1]).toEqual(['sh', '-c', expect.stringMatching(/tar -m?xf -/), 'sh', PRESET_DIR]);
     const files = await untar(backend.stdinData[0]!);
     expect(Object.keys(files).sort()).toEqual(['_lib.sh', 'apt.env', 'apt.sh', 'node.env', 'node.sh']);
     expect(files['apt.sh']).toBe('echo apt\n');

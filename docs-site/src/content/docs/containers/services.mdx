@@ -39,6 +39,7 @@ with the same shape:
 | `command` | Arguments that replace the image's command (an array of strings). |
 | `port` | The port it listens on; shown by `kunj ct list`. The branch container also reaches it at `localhost:<port>` (see below). |
 | `localhost` | `false` turns off the `localhost:<port>` listener, for a port the app itself binds. Default `true`. |
+| `shared` | `true` runs one container of this service for all of the repository's branch containers on a Docker host (see below). Default `false`. |
 | `healthcheck` | A command run with `sh -c` inside the service; the start waits until it succeeds. |
 | `volumes` | `{ "name": "/path/in/container" }`. Named volumes only, one per branch; host paths are rejected. |
 | `dependsOn` | Services started (and healthy) before this one. A cycle is an error. |
@@ -104,6 +105,29 @@ If the app itself listens on a service's port, set `"localhost": false` on that 
 listener starts before anything in the branch container, so the app would fail with "address already
 in use". A service declared after the container was made gets its listener on the next `kunj ct start`,
 which replaces the network helper for it.
+
+## One service for every branch
+
+On your computer every worktree uses the same database. With `"shared": true` a service works that
+way in containers too: kunj runs one container of it (with one set of volumes) for all of the
+repository's branch containers on the same Docker host, and joins it to each branch's network under
+the service's name, so `db:5432` and `localhost:5432` work unchanged.
+
+```json
+"services": {
+  "db": { "image": "pgvector/pgvector:pg16", "port": 5432, "shared": true,
+          "volumes": { "pgdata": "/var/lib/postgresql/data" } }
+}
+```
+
+- The data is shared: every branch sees, and can change, the same database. Keep branches apart in
+  the app if you need to (a database name or prefix per branch; `KUNJ_BRANCH` is set in the container).
+- Stopping or removing a branch container leaves the shared service running for the others.
+  `kunj ct prune` removes it once the repository has no container left on that Docker host, and its
+  volumes only with `--force`.
+- A shared service is never replaced on start: when you change its image, kunj warns and keeps the
+  running one; remove it with `docker rm -f` and the next start makes a new one on the same volumes.
+- On cloud machines each branch has its own Docker, so a shared service is still one per branch.
 
 ## What a service gets
 
