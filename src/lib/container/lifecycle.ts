@@ -1323,10 +1323,6 @@ async function resume(
     // Before the branch container, as on a new start; a service that will not start fails the start
     const health = { warn, ...options.serviceHealth, started: startedServices };
     await step('docker', () => resumeServices(backend, services.filter(c => !declaredNames.has(c.name)), health));
-    for (const c of ownCopies) {
-      if (c.state === 'running') await step('docker', () => backend.stop(c.id));
-      warn(`Service ${c.labels[LABEL.service]} is now shared: this container's own copy is stopped (kunj ct start --rebuild ${options.branch} removes it and its data)`);
-    }
     if (declared) {
       const sharedNow = new Set(split.shared.map(s => s.name));
       for (const c of await step('docker', () => listShared(backend, repo.id))) {
@@ -1337,6 +1333,11 @@ async function resume(
       repoName: repo.name, repoId: repo.id, network: names.network, kunjVersion: options.kunjVersion,
       pidsLimit: pidsLimitOf(options.config.container), ...health,
     }));
+    // Only once the shared one is up, so a failed resume never leaves the branch without its database
+    for (const c of ownCopies) {
+      if (c.state === 'running') await step('docker', () => backend.stop(c.id));
+      warn(`Service ${c.labels[LABEL.service]} is now shared: this container's own copy is stopped (kunj ct start --rebuild ${options.branch} removes it and its data)`);
+    }
     // A shared service that joined just now needs a localhost listener, which only a new helper starts
     if (keepHelper && !options.keepStaleHelper && localPortsEnv(joined)) keepHelper = false;
     if (split.branch.length) {

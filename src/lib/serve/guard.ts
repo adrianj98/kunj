@@ -152,8 +152,9 @@ export class Guard {
   async networkFor(name: string, container: string): Promise<void> {
     const labels = (await this.lookup.networks()).find(n => n.name === name)?.labels;
     if (!labels || !isKunjLabels(labels)) throw refused(`network ${name} is not kunj's`);
+    // A container that is gone is left to Docker, as locally (a disconnect of it is not a failure)
     const own = await this.inspect(container);
-    if (!own || own[REPO_LABEL] !== labels[REPO_LABEL]) throw refused(`${container} and network ${name} are not of the same repository`);
+    if (own && own[REPO_LABEL] !== labels[REPO_LABEL]) throw refused(`${container} and network ${name} are not of the same repository`);
   }
 
   /** Labels of a volume or network being created. */

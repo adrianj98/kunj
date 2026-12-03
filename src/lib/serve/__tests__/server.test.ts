@@ -225,7 +225,8 @@ describe('kunj serve: unary routes', () => {
     expect((await join('net-other', 'shared-db')).status).toBe(403);
     expect((await join('plain', 'shared-db')).status).toBe(403);
     expect((await join('missing', 'shared-db')).status).toBe(403);
-    expect((await join('net-r', 'nobody')).status).toBe(403);
+    // A container that is gone is Docker's to answer, as with a local backend
+    expect((await request(port, 'POST', '/v1/networks/net-r/disconnect', { container: 'gone' })).status).toBe(200);
     expect((await request(port, 'POST', '/v1/networks/net-r/disconnect', { container: 'shared-db' })).status).toBe(200);
     expect((await request(port, 'POST', '/v1/networks/net-other/disconnect', { container: 'shared-db' })).status).toBe(403);
     expect(fake.callsOf('connectNetwork')).toEqual([['net-r', 'shared-db', ['db']], ['net-r', 'shared-db', ['db']]]);
