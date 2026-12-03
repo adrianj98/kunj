@@ -24,7 +24,7 @@ export const KEEP_SYNC_SCRIPT = [
   'mkdir -p "${rec%/*}"; touch "$rec"; next="$t.rec"; : > "$next"',
   'cd "$t"',
   'find . -type f | sed "s|^\\./||" | while IFS= read -r p; do',
-  '  nh=$(sha256sum < "$p" | cut -d" " -f1)',
+  '  nh=$(sha256sum < "./$p" | cut -d" " -f1)',
   '  old=$(awk -F"\\t" -v p="$p" \'$2 == p { h = $1 } END { print h }\' "$rec")',
   '  d="/workspace/$p"',
   '  if [ -L "$d" ] || { [ -e "$d" ] && [ ! -f "$d" ]; }; then',
@@ -37,9 +37,12 @@ export const KEEP_SYNC_SCRIPT = [
   '      echo "kept	$p"; [ -z "$old" ] || printf "%s\\t%s\\n" "$old" "$p" >> "$next"; continue',
   '    fi',
   '  fi',
-  '  mkdir -p "$(dirname "$d")"',
-  '  cp -p "$p" "$d.kunj-new" && mv -f "$d.kunj-new" "$d"',
-  '  echo "applied	$p"; printf "%s\\t%s\\n" "$nh" "$p" >> "$next"',
+  // A failed write keeps the old record and says so: never reported as applied
+  '  if mkdir -p "$(dirname "$d")" && cp -p "./$p" "$d.kunj-new" && mv -f "$d.kunj-new" "$d"; then',
+  '    echo "applied	$p"; printf "%s\\t%s\\n" "$nh" "$p" >> "$next"',
+  '  else',
+  '    rm -f "$d.kunj-new"; echo "failed	$p"; [ -z "$old" ] || printf "%s\\t%s\\n" "$old" "$p" >> "$next"',
+  '  fi',
   'done',
   'mv -f "$next" "$rec"',
 ].join('\n');
@@ -51,6 +54,8 @@ export interface KeepSyncResult {
   same: string[];
   /** Changed in the container since kunj wrote it (or never written by kunj and different): left alone */
   kept: string[];
+  /** Could not be written (the old record is kept) */
+  failed: string[];
 }
 
 /** The keep store's files; paths with a tab or newline are left out (the record is line-based). */
@@ -65,12 +70,12 @@ export function keepEntries(): Array<{ path: string; content: Buffer; mode: numb
 }
 
 export function parseKeepSync(stdout: string): KeepSyncResult {
-  const result: KeepSyncResult = { applied: [], same: [], kept: [] };
+  const result: KeepSyncResult = { applied: [], same: [], kept: [], failed: [] };
   for (const line of stdout.split('\n')) {
     const tab = line.indexOf('\t');
     if (tab < 0) continue;
     const what = line.slice(0, tab);
-    if (what === 'applied' || what === 'same' || what === 'kept') result[what].push(line.slice(tab + 1));
+    if (what === 'applied' || what === 'same' || what === 'kept' || what === 'failed') result[what].push(line.slice(tab + 1));
   }
   return result;
 }
@@ -82,7 +87,7 @@ export async function syncKeepFiles(
   opts: { force: boolean; entries?: Array<{ path: string; content: Buffer; mode: number }> }
 ): Promise<KeepSyncResult> {
   const entries = opts.entries ?? keepEntries();
-  if (!entries.length) return { applied: [], same: [], kept: [] };
+  if (!entries.length) return { applied: [], same: [], kept: [], failed: [] };
   const r = await backend.exec(id, ['sh', '-c', KEEP_SYNC_SCRIPT, 'sh', opts.force ? '1' : '0'], {
     user: user || undefined,
     stdin: tarEntries(entries),

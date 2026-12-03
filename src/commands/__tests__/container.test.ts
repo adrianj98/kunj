@@ -348,10 +348,10 @@ describe('ContainerCommand', () => {
   it('keep apply runs the keep sync in the running container, --force replacing edited copies', async () => {
     const keepsync = jest.requireActual('../../lib/container/keepsync') as typeof import('../../lib/container/keepsync');
     backend.existing = [mainContainer('feat')];
-    const sync = jest.spyOn(keepsync, 'syncKeepFiles').mockResolvedValue({ applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'] });
+    const sync = jest.spyOn(keepsync, 'syncKeepFiles').mockResolvedValue({ applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'], failed: [] });
     try {
       await new ContainerCommand().execute('keep', 'apply', ['feat'], { json: true, force: true });
-      expect(JSON.parse(stdout.join(''))).toEqual({ branch: 'feat', applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'] });
+      expect(JSON.parse(stdout.join(''))).toEqual({ branch: 'feat', applied: ['.env.local'], same: [], kept: ['CLAUDE.local.md'], failed: [] });
       expect(sync.mock.calls[0].slice(1)).toEqual(['cid-1', expect.any(String), { force: true }]);
     } finally {
       sync.mockRestore();

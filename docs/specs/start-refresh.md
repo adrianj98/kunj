@@ -21,7 +21,9 @@ which re-seeds it. remote-parity.md G4 and G9.
   on stdin. Per file: missing → written; same content → nothing; container copy still the recorded hash →
   replaced; otherwise (edited in the container, or never recorded and different, i.e. a container made
   before this) → left alone, listed as `kept`, and the start warns with the `--force` command. A symlink
-  or a non-file at the path is never written through.
+  or a non-file at the path is never written through. A write that fails (a directory the user
+  cannot write) is listed as `failed` and keeps its old record: a warning on start, an error on create,
+  exit 1 from `keep apply`.
 - `--force` replaces edited copies. Keep paths with a tab or newline are left out (the record is
   line-based). `container.keepFiles: false` turns all of it off.
 

@@ -1335,6 +1335,10 @@ export class ContainerCommand extends BaseCommand {
     for (const f of r.applied) console.log(`  applied   ${f}`);
     for (const f of r.same) console.log(chalk.gray(`  same      ${f}`));
     if (r.kept.length) this.warn(keptWarning(r.kept, branch));
+    if (r.failed.length) {
+      this.warn(`could not write ${r.failed.join(', ')} into /workspace`);
+      process.exitCode = 1;
+    }
   }
 
   private async refresh(target: string | undefined, options: ContainerOptions): Promise<void> {

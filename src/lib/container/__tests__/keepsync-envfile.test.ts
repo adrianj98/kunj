@@ -7,7 +7,7 @@ import { envFileText, PROFILE_HOOK_SCRIPT } from '../envfile';
 
 describe('keep sync', () => {
   it('reads the script\'s lines and ignores anything else', () => {
-    expect(parseKeepSync('applied\ta.env\nsame\tdir/b.md\nkept\tc\nnoise\n\tx\n')).toEqual({ applied: ['a.env'], same: ['dir/b.md'], kept: ['c'] });
+    expect(parseKeepSync('applied\ta.env\nsame\tdir/b.md\nkept\tc\nfailed\td\nnoise\n\tx\n')).toEqual({ applied: ['a.env'], same: ['dir/b.md'], kept: ['c'], failed: ['d'] });
   });
 
   it('names the force command in its warning', () => {

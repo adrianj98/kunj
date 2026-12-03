@@ -685,7 +685,8 @@ async function copyFiles(
   if (options.config.container?.keepFiles !== false) {
     // A new checkout: every keep file is written, and recorded so later starts can refresh it (G4)
     const entries = keepEntries();
-    await syncKeepFiles(backend, id, user, { force: true, entries });
+    const synced = await syncKeepFiles(backend, id, user, { force: true, entries });
+    if (synced.failed.length) throw new ContainerError(`Copying the keep files into /workspace failed for ${synced.failed.join(', ')}`);
     keptFiles.push(...entries.map(e => e.path));
   }
 
@@ -1373,6 +1374,7 @@ async function resume(
         if (synced) {
           result.keptFiles = synced.applied;
           if (synced.kept.length) warn(keptWarning(synced.kept, options.branch));
+          if (synced.failed.length) warn(`keep files: could not write ${synced.failed.join(', ')} into /workspace`);
         }
       }
       // container.env and env secrets as they are now, for new login shells and agents (G9)
