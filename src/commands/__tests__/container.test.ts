@@ -307,6 +307,37 @@ describe('ContainerCommand', () => {
     expect(start).toHaveBeenLastCalledWith(undefined, startOptions);
   });
 
+  it('remove deletes a cloud machine that has no container, unless its disk holds the branch\'s volumes', async () => {
+    const withMachine = (cmd: ContainerCommand, del: jest.Mock) => {
+      const real = (cmd as any).context.bind(cmd);
+      jest.spyOn(cmd as any, 'context').mockImplementation(async (...a: unknown[]) => ({ ...(await real(...a)), machine: { name: 'kunj-app-feat-m1', provider: 'gce', delete: del } }));
+      return cmd;
+    };
+    backend.existing = [];
+    const del = jest.fn(async () => undefined);
+    await withMachine(new ContainerCommand(), del).execute('remove', 'feat', { json: true });
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(stdout.join(''))).toMatchObject({ success: true, branch: 'feat', machine: 'kunj-app-feat-m1' });
+
+    // Kept volumes on its disk: refused without --force
+    stdout.length = 0;
+    backend.volumes.add('kunj-app-feat-ws');
+    backend.volumeLabels.set('kunj-app-feat-ws', { 'kunj.repo': REPO_ID, 'kunj.branch': 'feat' });
+    const held = jest.fn(async () => undefined);
+    const exit = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    try {
+      await withMachine(new ContainerCommand(), held).execute('remove', 'feat', { json: true });
+    } finally {
+      exit.mockRestore();
+    }
+    expect(held).not.toHaveBeenCalled();
+    expect(stdout.join('') + errors.join('') + JSON.stringify(errSpy.mock.calls)).toMatch(/kunj-app-feat-ws/);
+    await withMachine(new ContainerCommand(), held).execute('remove', 'feat', { json: true, force: true });
+    expect(held).toHaveBeenCalledTimes(1);
+    backend.volumes.delete('kunj-app-feat-ws');
+    backend.volumeLabels.delete('kunj-app-feat-ws');
+  });
+
   it('token check --json checks the stored container token for the current branch, never printing it', async () => {
     mockTokenSecrets.mockImplementation(async () => mockStoredSecrets);
     mockStoredSecrets.splice(0, mockStoredSecrets.length, { name: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'sk-ant-oat01-stored', delivery: { env: true } });

@@ -2,6 +2,12 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-03 — Deleting a cloud machine that has no container
+
+Why: Delete on `feature/runwithme` (a running GCE machine with no container) failed: `ct remove` stopped at
+"No container" before it reached the machine. `ct remove` now deletes such a machine, refusing without
+`--force` when its disk still holds the branch's volumes.
+
 ## 2026-12-03 — Shared services (G13)
 
 Why: you asked for one database for every branch container instead of one each, fully shared.

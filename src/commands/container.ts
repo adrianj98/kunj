@@ -2444,7 +2444,11 @@ export class ContainerCommand extends BaseCommand {
   private async remove(target: string | undefined, options: ContainerOptions): Promise<void> {
     const ctx = await this.context(options);
     const branch = await this.resolveBranch(ctx, target);
-    const main = await this.requireMain(ctx, branch);
+    // A cloud machine whose container is gone (never made, or removed with --keep-volumes) is still
+    // removed: otherwise it is a bill nothing deletes but kunj machine delete
+    const found = ctx.machine ? await this.findMain(ctx, branch) : undefined;
+    if (ctx.machine && !found) return this.removeBareMachine(ctx, branch, options);
+    const main = found ?? (await this.requireMain(ctx, branch));
     const names = this.names(ctx, branch);
     const removeCtx = { user: this.userOf(main), kunjVersion: getVersion(), allowPrivileged: ctx.config.container?.allowPrivileged === true, warn: this.warn };
 
@@ -2470,10 +2474,7 @@ export class ContainerCommand extends BaseCommand {
     let machineDeleted: string | undefined;
     if (ctx.machine && !options.keepVolumes) {
       try {
-        await this.machineHook('pre-machine-delete', branch, ctx.machine.name, ctx.machine.provider, ctx.config, options);
-        await ctx.machine.delete();
-        machineDeleted = ctx.machine.name;
-        await this.machineHook('post-machine-delete', branch, ctx.machine.name, ctx.machine.provider, ctx.config, options);
+        machineDeleted = await this.deleteMachine(ctx, branch, options);
       } catch (err) {
         this.warn(`the container is removed, but its machine ${ctx.machine.name} could not be deleted: ${(err as Error).message}. kunj machine delete ${branch} removes it.`);
       }
@@ -2484,6 +2485,37 @@ export class ContainerCommand extends BaseCommand {
       return;
     }
     console.log(chalk.green(`✓ Removed ${names.container}${options.keepVolumes ? ' (volumes kept)' : ''}${machineDeleted ? ` and its machine ${machineDeleted}` : ''}`));
+  }
+
+  private async deleteMachine(ctx: Context, branch: string, options: ContainerOptions): Promise<string> {
+    const machine = ctx.machine!;
+    await this.machineHook('pre-machine-delete', branch, machine.name, machine.provider, ctx.config, options);
+    await machine.delete();
+    await this.machineHook('post-machine-delete', branch, machine.name, machine.provider, ctx.config, options);
+    return machine.name;
+  }
+
+  /** `ct remove` of a branch whose cloud machine has no container: the machine goes, unless its disk holds the branch's volumes. */
+  private async removeBareMachine(ctx: Context, branch: string, options: ContainerOptions): Promise<void> {
+    const machine = ctx.machine!;
+    if (options.keepVolumes) {
+      throw new ContainerError(`No container for ${branch} on ${machine.name}, so there is nothing to remove with --keep-volumes. kunj machine delete ${branch} deletes the machine.`);
+    }
+    if (!options.force) {
+      const volumes = await ctx.backend.listVolumes({ [LABEL.repo]: ctx.repo.id, [LABEL.branch]: branch });
+      if (volumes.length) {
+        throw new ContainerError(
+          [`${machine.name} has no container for ${branch}, but its disk holds the branch's volumes (they may hold work origin does not have):`,
+            ...volumes.map(v => `  - ${v.name}`),
+            `kunj ct start ${branch} brings the container back on them; --force deletes the machine and them.`].join('\n'));
+      }
+    }
+    const name = await this.deleteMachine(ctx, branch, options);
+    if (this.jsonMode) {
+      this.outputJSON({ success: true, branch, name: this.names(ctx, branch).container, keptVolumes: false, machine: name });
+      return;
+    }
+    console.log(chalk.green(`✓ ${branch} had no container; deleted its machine ${name}`));
   }
 }
 
