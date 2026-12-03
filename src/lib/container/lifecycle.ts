@@ -33,6 +33,7 @@ import {
   truthy,
 } from './env';
 import { TokenLookup, withHostTokens } from './tokens';
+import { copyClaudeConfig } from './claudeconfig';
 import { keepEntries, keptWarning, syncKeepFiles } from './keepsync';
 import { renderEnvFile } from './envfile';
 import { getGlobalKunjDir, getKunjDir } from '../config';
@@ -90,6 +91,8 @@ export interface StartOptions {
   worktreeRoot?: string;
   /** Names and the kunj.branch label come from this instead of `branch` (the snapshot's `<branch>@snapshot`); the clone still checks out `branch` */
   namesFor?: string;
+  /** Where ~/.claude and ~/.claude.json are read from (tests); default the user's home */
+  claudeHostHome?: string;
   /** The blueprint's presets, already resolved (tests, and the snapshot command); resolved here when undefined */
   presets?: Preset[];
   /** Publish no devcontainer forwardPorts (the snapshot's temporary container binds no host port) */
@@ -795,6 +798,17 @@ async function postCommands(
 
 // The container user's Claude Code gets an entry per bridged host MCP server (container.mcp), after
 // READY and the seed; `kunj ct agent` writes it again for a container started before it was set.
+/** The user's Claude Code configuration (G5, claudeconfig.ts), on create and every start; never in a snapshot. */
+async function claudeConfig(backend: ContainerBackend, id: string, user: string, options: StartOptions): Promise<void> {
+  if (options.namesFor !== undefined || options.config.container?.claudeConfig === false) return;
+  try {
+    const r = await copyClaudeConfig(backend, id, user, { hostHome: options.claudeHostHome });
+    if (r.skipped.length) options.warn(`Claude Code config: left out ${r.skipped.join('; ')}`);
+  } catch (err) {
+    options.warn(`Your Claude Code configuration was not copied: ${message(err)}`);
+  }
+}
+
 async function mcpConfig(backend: ContainerBackend, id: string, user: string, options: StartOptions): Promise<void> {
   const servers = mcpServers(options.config.container?.mcp, options.warn);
   if (servers.length === 0) return;
@@ -1118,6 +1132,7 @@ export async function startContainer(backend: ContainerBackend, startOptions: St
     const files = await step('docker', () => copyFiles(backend, id, user, home, options, vars));
     if (secrets) await step('docker', () => renderSecretFiles(backend, id, user, secrets.files));
     await step('docker', () => renderEnvFile(backend, id, user, hostEnv, warn));
+    await step('docker', () => claudeConfig(backend, id, user, options));
     await mcpConfig(backend, id, user, options);
 
     // 10. Blueprint: presets and setup once (a snapshot already holds them), maintain every later start
@@ -1379,6 +1394,7 @@ async function resume(
       }
       // container.env and env secrets as they are now, for new login shells and agents (G9)
       await step('docker', () => renderEnvFile(backend, main.id, u, env, warn));
+      await step('docker', () => claudeConfig(backend, main.id, u, options));
       return files;
     };
     if (mainWasRunning && keepHelper) {
@@ -1410,6 +1426,7 @@ async function resume(
     if (result.seeded) {
       Object.assign(result, await step('docker', () => copyFiles(backend, main.id, user, home, options, variables(options))));
       await step('docker', () => renderEnvFile(backend, main.id, user, env, warn));
+      await step('docker', () => claudeConfig(backend, main.id, user, options));
     } else {
       result.copiedFiles = await refreshFiles(user);
     }

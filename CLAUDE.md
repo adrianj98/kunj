@@ -369,7 +369,7 @@ an edited copy is reported and kept unless `kunj ct keep apply [branch] --force`
 
 **Host files:** `container.files` (`hostPath:containerPath`, folders too) is copied on create and again on every start, a running container's
 included (`copyHostFiles()` in lifecycle.ts): the host is the source of truth. It is how a user's `~/.claude/skills` reach a container; there is
-no separate skills setting, and nothing of `~/.claude` is copied by default. On the wire an empty stdin frame is the end of input, so
+no separate skills setting. The rest of the user's Claude Code config (CLAUDE.md, agents, commands, safe `settings.json` keys, enabled plugins with their marketplace manifest, MCP servers without env, headers or host paths) is copied on create and every start by `copyClaudeConfig()` (claudeconfig.ts, `container.claudeConfig`, never for a snapshot; docs/specs/claude-config.md). On the wire an empty stdin frame is the end of input, so
 `RemoteKunjBackend` never sends an empty chunk and the server drops input that arrives after the end.
 
 **Caches:** `container.caches` (`[{ name, path }]`, caches.ts) are volumes per repository and daemon

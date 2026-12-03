@@ -16,7 +16,8 @@ repository are left out on purpose: this repository is public.
 | G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); works on alertd-core (2026-12-03) |
 | G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); works on alertd-core (2026-12-03) |
 | G4 keep files, G9 config on start | Built ([start-refresh.md](start-refresh.md)): keep files and `container.env`/env secrets refreshed on every `ct start` |
-| G3, G5–G8, G10–G12 below | To do |
+| G5 Claude Code config | Built ([claude-config.md](claude-config.md)): CLAUDE.md, agents, commands, safe settings, enabled plugins and host-independent MCP servers on every start; MCP logins not yet |
+| G3, G6–G8, G10–G12 below | To do |
 | G13 shared services | Built ([shared-services.md](shared-services.md)); works on alertd-core (2026-12-03) |
 
 ## What "the same" means for alertd-core
@@ -185,7 +186,6 @@ Not code changes, but needed for the example to feel the same:
   Playwright's Chromium; the default `medium` (8 GB) will be tight.
 - `container.caches` for yarn's global cache, so `maintain` does not download on every new container
   (the golden image covers the snapshot's `node_modules`, not a lockfile change after it).
-- `container.files` adds `~/.claude/CLAUDE.md` until G5 lands.
 
 ### G12. The laptop's own `localhost`
 

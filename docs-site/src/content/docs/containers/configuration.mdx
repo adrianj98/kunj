@@ -225,7 +225,20 @@ One Claude Code session at a time can use each bridged server.
 `container.dockerContext` makes every docker call use that context, for example to run containers in
 Colima while Docker Desktop stays your default; `--context` overrides it for one command.
 
-## Your Claude skills in the container
+## Your Claude Code setup in the container
+
+kunj copies your Claude Code configuration into every container, when it is created and again on each
+`kunj ct start`: `~/.claude/CLAUDE.md`, your agents and commands, the plugins you have enabled, the safe
+part of `settings.json` (model, permissions, enabled plugins, theme; never hooks or `env`) and the MCP
+servers in `~/.claude.json` that work anywhere. An MCP server that runs a program from a path on your
+computer, or carries `env` or `headers` (often a key), is left out, and the start names it. Turn it all
+off with:
+
+```bash
+kunj config --set-json 'container.claudeConfig=false'
+```
+
+### Your Claude skills
 
 Skills that live in the repository (`.claude/skills`) come with the clone. For the skills in your own
 home folder, add the folder to the files kunj copies into containers:

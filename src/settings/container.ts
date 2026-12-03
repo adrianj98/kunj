@@ -51,6 +51,16 @@ export function registerContainerSettings(): void {
       examples: ['~/.gitconfig:/home/node/.gitconfig', '~/.claude/skills:~/.claude/skills'],
     },
     {
+      key: 'container.claudeConfig',
+      description:
+        'Copy your Claude Code configuration into containers on create and every start: ~/.claude/CLAUDE.md, agents, commands, ' +
+        'the enabled plugins, settings.json without hooks, env or other host-specific keys, and the MCP servers in ~/.claude.json ' +
+        'that name no host path and carry no env or headers',
+      type: 'boolean',
+      defaultValue: true,
+      category: 'container',
+    },
+    {
       key: 'container.keepFiles',
       description: "Copy the repository's keep files into new containers",
       type: 'boolean',

@@ -2,6 +2,13 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-03 — Your Claude Code config in branch containers (G5)
+
+Why: agents in containers ran without the user's CLAUDE.md, agents, plugins or MCP servers.
+- `copyClaudeConfig()` copies CLAUDE.md, agents, commands, safe settings.json keys, enabled plugins (with
+  their marketplace manifest, paths rewritten) and MCP servers without env/headers/host paths, on create
+  and every start; `container.claudeConfig` (default true) turns it off. Plugins are resent only when changed.
+
 ## 2026-12-03 — Keep files and env on every container start (G4, G9)
 
 Why: a changed keep file, secret or container.env value only reached a container with --rebuild.

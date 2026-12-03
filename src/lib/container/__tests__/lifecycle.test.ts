@@ -83,6 +83,7 @@ const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@e',
 function options(over: Partial<StartOptions> = {}): StartOptions {
   return {
     branch: BRANCH,
+    claudeHostHome: '/nonexistent-kunj-test-home',
     create: false,
     publish: [],
     rebuild: false,

@@ -474,9 +474,9 @@ export function mergeClaudeConfig(text: string | null, names: string[]): string 
   return JSON.stringify({ ...config, mcpServers: servers }, null, 2) + '\n';
 }
 
-const READ_CLAUDE_CONFIG = 'f="$HOME/.claude.json"; [ -e "$f" ] || exit 3; cat "$f"';
+export const READ_CLAUDE_CONFIG = 'f="$HOME/.claude.json"; [ -e "$f" ] || exit 3; cat "$f"';
 // Written next to it and renamed, private like Claude Code's own
-const WRITE_CLAUDE_CONFIG = 'umask 077; f="$HOME/.claude.json"; t="$f.kunj.$$"; cat > "$t" && mv "$t" "$f"';
+export const WRITE_CLAUDE_CONFIG = 'umask 077; f="$HOME/.claude.json"; t="$f.kunj.$$"; cat > "$t" && mv "$t" "$f"';
 
 /**
  * Adds the bridged servers to the container user's ~/.claude.json (as that user, after READY and

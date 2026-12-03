@@ -1415,6 +1415,18 @@
     "sensitive": false
   },
   {
+    "key": "container.claudeConfig",
+    "type": "boolean",
+    "category": "container",
+    "default": true,
+    "description": "Copy your Claude Code configuration into containers on create and every start: ~/.claude/CLAUDE.md, agents, commands, the enabled plugins, settings.json without hooks, env or other host-specific keys, and the MCP servers in ~/.claude.json that name no host path and carry no env or headers",
+    "detailedDescription": null,
+    "options": null,
+    "examples": null,
+    "relatedSettings": null,
+    "sensitive": false
+  },
+  {
     "key": "container.keepFiles",
     "type": "boolean",
     "category": "container",

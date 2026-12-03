@@ -9,6 +9,7 @@ describe('container settings', () => {
       agentCommand: 'claude --dangerously-skip-permissions',
       env: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'AWS_REGION', 'GH_TOKEN'],
       files: [],
+      claudeConfig: true,
       keepFiles: true,
       network: { allow: [], allowHost: false },
       dockerContext: '',

@@ -65,6 +65,8 @@ export interface KunjConfig {
     useGhToken?: boolean;
     files?: string[];
     keepFiles?: boolean;
+    /** Copy ~/.claude configuration into containers (default true) */
+    claudeConfig?: boolean;
     network?: { allow?: string[]; allowHost?: boolean };
     dockerContext?: string;
     // The remote (kunj remote add) whose kunj serve runs this repository's containers; '' or unset: the laptop's Docker

@@ -102,6 +102,7 @@ const TOKEN_ENV = ['GH_TOKEN=secret-token'];
 function startOptions(branch: string, cfg: KunjConfig): StartOptions {
   return {
     branch,
+    claudeHostHome: '/nonexistent-kunj-test-home',
     create: false,
     publish: [],
     rebuild: false,
