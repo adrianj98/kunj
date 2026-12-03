@@ -30,12 +30,16 @@ every later start; not on `ct open`, never for a snapshot (`namesFor`). A failur
   listed outside `~/.claude` is left out with a note.
 - MCP servers from `~/.claude.json`'s top-level `mcpServers`, merged by name into the container's
   `~/.claude.json` (other keys and servers, the bridge's `chrome` included, stay): only those with no
-  `env`, no `headers` and no host path (`/Users/`, `~/`, `/opt/homebrew/` …). Left-out ones are named in
+  `env`, no `headers`, no host path (`/Users/`, `~/`, `/opt/homebrew/` …), no userinfo or query in the
+  URL and no argument naming a key, token, secret or password (`carriesCredential()`). Left-out ones are named in
   a warning, never their values.
 - Skills are not part of it: `container.files` (`~/.claude/skills:~/.claude/skills`) already copies them.
 
 Plugin folders are sent only when they changed: `~/.claude/plugins/.kunj-copied` in the container holds
-`<path>\t<stamp>` (the install's `gitCommitSha`, else version; the marketplace's `lastUpdated`). A first
+`<path>\t<stamp>`, the stamp a hash of the folder's files (paths, modes, content), so an edited plugin
+is sent again whatever its version. Plugin folders and marketplace manifests must resolve (symlinks
+followed) inside `~/.claude/plugins`; one that leads out is left out with a note, because marketplace
+content is third-party. A first
 copy of a 21 MB config took 0.8 s locally, a later start 0.1 s.
 
 Files are added and replaced, like `container.files`: an edit in the container to a copied file is lost

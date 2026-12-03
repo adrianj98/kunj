@@ -39,10 +39,13 @@ describe('claude config for containers', () => {
         home: { command: 'node', args: ['~/x.js'] },
         keyed: { command: 'npx', args: ['s'], env: { KEY: 'secret' } },
         hdr: { type: 'http', url: 'https://x', headers: { Authorization: 'Bearer s' } },
+        query: { type: 'http', url: 'https://mcp.example.com/sse?token=ghp_secret' },
+        user: { type: 'http', url: 'https://u:secret@mcp.example.com' },
+        argkey: { command: 'npx', args: ['-y', 'srv', '--api-key=sk-secret'] },
       },
     });
     expect(Object.keys(servers)).toEqual(['web', 'npx']);
-    expect(skipped).toHaveLength(4);
+    expect(skipped).toHaveLength(7);
     expect(skipped.join('\n')).not.toContain('secret');
   });
 
@@ -64,7 +67,6 @@ describe('claude config for containers', () => {
 
     const plan = planClaudeConfig(c, '/home/dev/.claude', { mcpServers: { web: { type: 'http', url: 'https://x' } } });
     expect(plan.dirs.map(d => d.rel)).toEqual(['agents', 'plugins/cache/mp/p/1.0', 'plugins/marketplaces/mp/plugin']);
-    expect(plan.dirs[1].stamp).toBe('abc');
     const files = Object.fromEntries(plan.files.map(f => [f.rel, f.content.toString()]));
     expect(Object.keys(files).sort()).toEqual([
       'CLAUDE.md',
@@ -92,6 +94,26 @@ describe('claude config for containers', () => {
     write(path.join(c, 'plugins', 'known_marketplaces.json'), JSON.stringify({ mp: { installLocation: market } }));
     write(path.join(c, 'settings.json'), JSON.stringify({ enabledPlugins: { 'p@mp': true } }));
     expect(planClaudeConfig(c, '/h/.claude', null).dirs.map(d => d.rel)).toEqual(['plugins/cache/mp/p/1']);
+  });
+
+  it('a plugin folder or marketplace source that is a symlink out of ~/.claude/plugins is left out', () => {
+    const c = path.join(host, '.claude');
+    const secret = path.join(host, 'secret');
+    write(path.join(secret, 'id_rsa'), 'KEY');
+    const market = path.join(c, 'plugins', 'marketplaces', 'mp');
+    write(path.join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ plugins: [{ name: 'p', source: './plugin' }, { name: 'q', source: './plugin' }] }));
+    fs.symlinkSync(secret, path.join(market, 'plugin'));
+    const okInstall = path.join(c, 'plugins', 'cache', 'mp', 'q', '1');
+    write(path.join(okInstall, 'f'), '');
+    fs.mkdirSync(path.join(c, 'plugins', 'cache', 'mp', 'p'), { recursive: true });
+    const badInstall = path.join(c, 'plugins', 'cache', 'mp', 'p', '1');
+    fs.symlinkSync(secret, badInstall);
+    write(path.join(c, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'p@mp': [{ installPath: badInstall }], 'q@mp': [{ installPath: okInstall }] } }));
+    write(path.join(c, 'plugins', 'known_marketplaces.json'), JSON.stringify({ mp: { installLocation: market } }));
+    write(path.join(c, 'settings.json'), JSON.stringify({ enabledPlugins: { 'p@mp': true, 'q@mp': true } }));
+    const plan = planClaudeConfig(c, '/h/.claude', null);
+    expect(plan.dirs.map(d => d.rel)).toEqual(['plugins/cache/mp/q/1']);
+    expect(plan.skipped).toEqual(['plugin p@mp: its folder leads outside ~/.claude/plugins']);
   });
 
   it('merges MCP servers into ~/.claude.json, leaving other keys and servers alone', () => {

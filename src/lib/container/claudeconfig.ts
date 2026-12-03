@@ -3,6 +3,7 @@
 // plugins and the user's MCP servers, copied on create and again on every start. Never hooks (they run
 // host commands), settings env (it may hold tokens), MCP servers that name host paths or carry env or
 // headers (credentials), nor anything outside ~/.claude.
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -67,6 +68,21 @@ export function safeSettings(settings: Json, copiedPlugins: string[]): Json {
   return out;
 }
 
+const SECRET_WORD = /key|token|secret|passw|auth|bearer|credential/i;
+
+/** A URL with userinfo or a query, or an argument naming a key, token, secret or password. */
+export function carriesCredential(def: Json): boolean {
+  if (typeof def.url === 'string') {
+    try {
+      const u = new URL(def.url);
+      if (u.username || u.password || u.search) return true;
+    } catch {
+      return true;
+    }
+  }
+  return Array.isArray(def.args) && def.args.some(a => typeof a === 'string' && SECRET_WORD.test(a));
+}
+
 /** The user's MCP servers a container can use: no host path, no env, no headers. */
 export function containerMcpServers(claudeJson: Json | null): { servers: Json; skipped: string[] } {
   const servers: Json = {};
@@ -76,6 +92,8 @@ export function containerMcpServers(claudeJson: Json | null): { servers: Json; s
     if (!isRecord(def)) continue;
     if ((isRecord(def.env) && Object.keys(def.env).length) || (isRecord(def.headers) && Object.keys(def.headers).length)) {
       skipped.push(`MCP server ${name}: it has env or headers, which may hold credentials`);
+    } else if (carriesCredential(def)) {
+      skipped.push(`MCP server ${name}: its url or arguments look like they carry a credential`);
     } else if (HOST_PATH.test(JSON.stringify(def))) {
       skipped.push(`MCP server ${name}: it names a path on this computer`);
     } else {
@@ -83,6 +101,17 @@ export function containerMcpServers(claudeJson: Json | null): { servers: Json; s
     }
   }
   return { servers, skipped };
+}
+
+/** The real path of `p` when it is inside the real `root` (symlinks resolved), else null. */
+function realInside(root: string, p: string): string | null {
+  try {
+    const r = fs.realpathSync(root);
+    const real = fs.realpathSync(p);
+    return real === r || under(r, real) ? real : null;
+  } catch {
+    return null;
+  }
 }
 
 function under(parent: string, child: string): string | null {
@@ -135,16 +164,24 @@ export function planClaudeConfig(hostClaude: string, containerClaude: string, cl
       plan.skipped.push(`plugin ${key}: it is installed or listed outside ~/.claude`);
       continue;
     }
-    const stamp = String(entries[0].gitCommitSha ?? entries[0].version ?? entries[0].lastUpdated ?? '');
-    plan.dirs.push({ rel: installRel, host: entries[0].installPath as string, stamp });
+    // A plugin is third-party content: a folder or manifest that is (or leads through) a symlink out
+    // of ~/.claude/plugins would copy files of this computer into the container
+    const pluginsRoot = path.join(hostClaude, 'plugins');
+    const installReal = realInside(pluginsRoot, entries[0].installPath as string);
     const manifestFile = path.join(location, '.claude-plugin', 'marketplace.json');
+    if (!installReal || !realInside(pluginsRoot, location) || (fs.existsSync(manifestFile) && !realInside(pluginsRoot, manifestFile))) {
+      plan.skipped.push(`plugin ${key}: its folder leads outside ~/.claude/plugins`);
+      continue;
+    }
+    plan.dirs.push({ rel: installRel, host: installReal, stamp: '' });
     const manifest = readJson(manifestFile);
     if (manifest) plan.files.push({ rel: `${marketRel}/.claude-plugin/marketplace.json`, content: fs.readFileSync(manifestFile), mode: 0o644 });
     const listed = manifest && Array.isArray(manifest.plugins) ? manifest.plugins.find(p => isRecord(p) && p.name === name) : undefined;
     const source = isRecord(listed) ? listed.source : undefined;
     if (typeof source === 'string' && source.startsWith('./')) {
       const inside = under(location, path.resolve(location, source));
-      if (inside) plan.dirs.push({ rel: `${marketRel}/${inside}`, host: path.join(location, inside), stamp: String(market!.lastUpdated ?? stamp) });
+      const real = inside ? realInside(location, path.join(location, inside)) : null;
+      if (inside && real) plan.dirs.push({ rel: `${marketRel}/${inside}`, host: real, stamp: '' });
     }
     plugins[key] = entries.map(e => ({ ...e, installPath: rewrite(e.installPath as string) }));
     marketplaces[mp] = { ...market, installLocation: rewrite(location) };
@@ -238,10 +275,18 @@ export async function copyClaudeConfig(
   const files: Array<{ path: string; content: Buffer; mode: number }> = plan.files.map(f => ({ path: f.rel, content: f.content, mode: f.mode }));
   const copied = plan.files.map(f => f.rel);
   for (const d of plan.dirs) {
-    if (d.stamp !== undefined && before.get(d.rel) === d.stamp) continue;
-    walk(d.host, d.rel, files);
+    const found: Array<{ path: string; content: Buffer; mode: number }> = [];
+    walk(d.host, d.rel, found);
+    if (d.stamp !== undefined) {
+      // The stamp is the folder's content, so an edited plugin is sent again whatever its version
+      const hash = crypto.createHash('sha256');
+      for (const f of found) hash.update(`${f.path}\0${f.mode}\0`).update(f.content);
+      const stamp = hash.digest('hex').slice(0, 16);
+      if (before.get(d.rel) === stamp) continue;
+      after.set(d.rel, stamp);
+    }
+    files.push(...found);
     copied.push(d.rel);
-    if (d.stamp !== undefined) after.set(d.rel, d.stamp);
   }
   if ([...after].some(([k, v]) => before.get(k) !== v)) {
     files.push({ path: PLUGIN_STAMPS, content: Buffer.from([...after].map(([k, v]) => `${k}\t${v}`).join('\n') + '\n'), mode: 0o600 });
