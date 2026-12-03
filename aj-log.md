@@ -2,6 +2,15 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-03 — G1 and G2 tried on alertd-core
+
+Why: to see the parity work hold on the real repository before building more.
+- ~/.kunj/alertd-core/blueprint.json: `awscli` apt package replaced by `"aws": "default"`; Pulsar service
+  removed at your request (backup: blueprint.json.bak-2026-12-03).
+- A `develop` container on local Docker: AWS, localhost:5432, server start with SOPS, UI forward and the
+  full test suite (2756 files) all passed with no step inside the container. Recorded in
+  docs/specs/remote-parity.md.
+
 ## 2026-12-02 — Services on localhost in branch containers (remote parity G2)
 
 Why: alertd-core's committed `.env` says `POSTGRES_HOST=localhost`; in a container the database is

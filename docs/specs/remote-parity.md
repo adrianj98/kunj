@@ -13,8 +13,8 @@ repository are left out on purpose: this repository is public.
 | Part | State |
 | --- | --- |
 | Gap analysis (this page) | Written 2026-12-01 from the code on `main` and alertd-core's setup |
-| G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); not yet tried on alertd-core |
-| G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); listener loop tried in Docker against a stand-in service, not yet on alertd-core |
+| G1 cloud credentials | Built as preset host halves, the `aws` preset ([preset-host-half.md](preset-host-half.md)); works on alertd-core (2026-12-03) |
+| G2 services on localhost | Built: the network helper listens on `localhost:<port>` for each service (`"localhost": false` opts out); works on alertd-core (2026-12-03) |
 | G3–G12 below | To do |
 | G13 shared services | To do, after the alertd-core test |
 
@@ -224,6 +224,23 @@ through a remote but has not been tried on a cloud machine.
 4. G8 branch lookup.
 5. G3 database init and seed.
 6. G7 language servers and PR from origin; G10 after measuring.
+
+## Tried on alertd-core (2026-12-03)
+
+A `develop` container on the laptop's Docker, blueprint with `"tools": { "aws": "default" }` and the `db`
+service, nothing done by hand in the container:
+
+| Check | Result |
+| --- | --- |
+| AWS from the laptop's SSO profile | `aws sts get-caller-identity` works; `~/.aws/kunj/` 0600, owned by the sandbox user; refresher running |
+| `localhost:5432` | Reaches `db` over 127.0.0.1 and ::1 |
+| Server start | `npm run serve` up in 22 s: SOPS config from S3, `alertd_system` and `alertd_metrics` created, migrations ran |
+| UI on the laptop | `kunj ct forward develop 17760:1776`: HTTP 302 |
+| Tests | `npm run test:ci`: 2756 test files passed, 1 skipped, 366 s |
+
+Not yet tried: a cloud machine (`--remote machines`), the agent tab items (4) and branch lookup (5, G8).
+Seen on the way: delivered files carry a 1970 mtime (the tar writer's zero time), and an expired SSO login
+shows only in the refresher's log.
 
 ## Acceptance, on alertd-core
 
