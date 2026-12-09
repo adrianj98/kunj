@@ -207,3 +207,4 @@
 - `ct remove` deletes a cloud machine that has no container (volumes on its disk need --force). Page updated: none.
 - Keep files and container.env/env secrets refreshed on every `ct start` (`syncKeepFiles`, `renderEnvFile`, `kunj ct keep apply`). Page updated: containers/lifecycle.md.
 - Claude Code config copied into branch containers on every start (`copyClaudeConfig`, `container.claudeConfig`). Page updated: containers/lifecycle.md.
+- `/handoff` hands off without investigating first; the brief is the task plus only what the conversation holds that the new agent needs (`claude-plugin/skills/handoff/SKILL.md`). Page updated: none.

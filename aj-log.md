@@ -2321,3 +2321,14 @@ The user asked to be able to choose a remote in the app when remotes are availab
   only at seed, Claude config, agent extras, editing/LSP/PR, branch lookup, config only at create, round trips, repo settings,
   laptop localhost), with proposals, an order of work and an acceptance list. alertd-core's internal names left out (kunj is public).
   Why: the user asked what it takes for a remote container to be the same as a local worktree. Tracker row and To do line added.
+
+## 2026-12-08 /handoff hands off right away
+
+- claude-plugin/skills/handoff/SKILL.md: the skill no longer builds a seven-section brief (goal, context, what is known,
+  decisions, constraints, first steps, open questions). It now says to do no work on the task before handing off (no reading,
+  searching or running commands), and the brief is the task plus only what this conversation holds that the new agent needs
+  and cannot get from the repository: a user decision, a finding that took work, a binding thing the user said, an open
+  question. With nothing of the kind, the brief is the task alone. The report names the brief's path only when it carries
+  more than the task. docs/specs/agent-handoff.md step 1 updated to match.
+  Why: the user said the skill does too much before handing off; it should add context only when something from the
+  current context is needed, and otherwise just hand it off.

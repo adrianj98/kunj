@@ -21,11 +21,12 @@ agent there with the brief as its first prompt, and the workspace app switches t
 
 `claude-plugin/skills/handoff/SKILL.md` in the kunj package. When invoked it:
 
-1. **Writes the brief** to a temporary file, from the conversation so far: the goal; what was found,
-   with `file:line`; decisions made and by whom; constraints and the user's standing instructions that
-   matter; suggested first steps; what not to redo. It is written for a reader who has seen none of the
-   conversation. The user's words after `/handoff` say what to hand off (default: the work being
-   discussed).
+1. **Writes the brief** to a temporary file, without investigating first (no file reads, searches or
+   commands on the task; that is the new agent's work). The brief is the task: the user's words after
+   `/handoff`, or the work being discussed. It adds only what this conversation holds that the new
+   agent needs and cannot get from the repository: a decision the user made, a finding that took work
+   (with `file:line`), something the user said that binds the work, an open question. When the
+   conversation holds nothing of the kind, the brief is the task alone.
 2. **Picks the branch:** a name the user gave, else a short kebab-case name from the topic. The branch
    starts from kunj's default base (`resolveBaseRef()`); "from this branch" in the request starts it
    from the current branch (`--base <current>`).

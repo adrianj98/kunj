@@ -1,12 +1,14 @@
 ---
 name: handoff
-description: Hand off the work being discussed to a new agent in a new kunj worktree - writes a brief from this conversation, creates the worktree, starts a Claude agent there with the brief as its first prompt, and the Kunj Workspace app switches to it. With --teleport <session> it instead continues a Claude Code web session (claude --teleport) in a new worktree, with no brief. Use when the user says /handoff, "hand this off", "start that in a new worktree", asks for a new agent to pick up the research or plan just discussed, or gives /handoff a --teleport session id.
+description: Hand off the work being discussed to a new agent in a new kunj worktree - creates the worktree right away without investigating first, writes a brief that is the task plus only what this conversation holds that the new agent needs, starts a Claude agent there with the brief as its first prompt, and the Kunj Workspace app switches to it. With --teleport <session> it instead continues a Claude Code web session (claude --teleport) in a new worktree, with no brief. Use when the user says /handoff, "hand this off", "start that in a new worktree", asks for a new agent to pick up the research or plan just discussed, or gives /handoff a --teleport session id.
 ---
 
 # Hand off to a new worktree
 
-The user wants the work in this conversation picked up by a fresh agent in its own worktree. The new
-agent sees nothing of this conversation except the brief you write, so the brief is the whole job.
+The user wants a fresh agent to take over some work in its own worktree. Hand it off right away:
+write the brief from what you already have, create the worktree, start the agent. Do no work on the
+task first: no reading files, no searching, no running commands to investigate, no planning. That is
+the new agent's job, and it has the whole repository.
 
 ## Teleport: `/handoff [claude] --teleport <session>`
 
@@ -40,23 +42,28 @@ web session continued locally in its own worktree, not this conversation handed 
 
 ## 1. Write the brief
 
-Write it to a new temporary file (`mktemp -t kunj-handoff`, or the scratchpad directory). Markdown,
-for a capable engineer who has seen none of this conversation:
+Write it to a new temporary file (`mktemp -t kunj-handoff`, or the scratchpad directory).
 
-- **Goal**: what to build, fix or find out, and what done looks like. Take it from the user's words
-  after `/handoff`; without any, the work this conversation was converging on.
-- **Context**: the repository, and why this work exists.
-- **What is known**: findings with `path:line`, commands that were run and what they showed, links.
-  Facts, not the story of how you got there.
-- **Decisions**: what was decided and by whom (the user's choices are binding), and options already
-  ruled out with the reason.
-- **Constraints**: the user's standing instructions that matter here (commit rules, tests to run or not,
-  style), and anything to avoid.
-- **First steps**: where to start.
-- **Open questions**: what is still undecided; say to ask the user rather than guess.
+**Start with the task**: the user's words after `/handoff`, as they said them. Without any, one or
+two sentences naming the work this conversation was converging on.
 
-Keep it as long as it needs to be and no longer; under 256 KB. Never put secrets, tokens or
-credentials in it.
+**Then add only what the new agent needs and cannot get by itself.** It sees none of this
+conversation, but it can read the repository, its CLAUDE.md and its history. So ask of everything
+you might add: does this conversation hold it, and would the agent go wrong or redo work without it?
+
+- A decision the user made here, or an option they ruled out.
+- A finding that took work to reach: the cause that was found, with its `path:line` or the command
+  that showed it. The fact only, not how you got there.
+- Something the user said here that binds the work: a constraint, a name, a link, a deadline.
+- A question that is still open and is the user's to answer.
+
+Leave out everything else: what the repository is, how it is built, standing rules from CLAUDE.md,
+first steps, and anything you would have to look up to write.
+
+When nothing in this conversation bears on the task (a fresh session, or the task is unrelated to
+what was discussed), the brief is the task and nothing more. That is the usual case, and it is fine.
+
+Never put secrets, tokens or credentials in it. It must stay under 256 KB.
 
 ## 2. Pick the branch
 
@@ -85,12 +92,11 @@ kunj agent start <branch> --session handoff --detach --open-in-app --prompt-file
 Tell the user, briefly:
 
 - the branch and the worktree path (`worktree` in the JSON),
-- that the agent has started with the brief, and that the Kunj Workspace app opens its tab (if the app
-  is running),
+- that the agent has started, and that the Kunj Workspace app opens its tab (if the app is running),
 - how to attach from a terminal:
   ```bash
   kunj agent <branch> --session <id>
   ```
-- the brief's file path, so they can read what was handed over.
+- when the brief carries more than the task, its file path and one line on what you added.
 
 Do not continue the handed-off work yourself in this session.
