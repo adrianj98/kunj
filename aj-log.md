@@ -2,6 +2,13 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-10 — /handoff: no deliberating when the conversation is unrelated
+
+Why: you said the handoff thinks too much before handing off. The brief step now starts with one quick
+check, "has this conversation been about this task?". No: the brief is the task alone, straight on to the
+worktree. Yes: only then weigh what knowledge to carry over (claude-plugin/skills/handoff/SKILL.md,
+docs/specs/agent-handoff.md).
+
 ## 2026-12-03 — Your Claude Code config in branch containers (G5)
 
 Why: agents in containers ran without the user's CLAUDE.md, agents, plugins or MCP servers.

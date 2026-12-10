@@ -47,21 +47,22 @@ Write it to a new temporary file (`mktemp -t kunj-handoff`, or the scratchpad di
 **Start with the task**: the user's words after `/handoff`, as they said them. Without any, one or
 two sentences naming the work this conversation was converging on.
 
-**Then add only what the new agent needs and cannot get by itself.** It sees none of this
-conversation, but it can read the repository, its CLAUDE.md and its history. So ask of everything
-you might add: does this conversation hold it, and would the agent go wrong or redo work without it?
+**Then one quick check, not a deliberation: has this conversation been about this task?**
 
-- A decision the user made here, or an option they ruled out.
-- A finding that took work to reach: the cause that was found, with its `path:line` or the command
-  that showed it. The fact only, not how you got there.
-- Something the user said here that binds the work: a constraint, a name, a link, a deadline.
-- A question that is still open and is the user's to answer.
+- **No** (a fresh session, or the conversation was about something else): the brief is the task and
+  nothing more. Write it and go straight to step 2. Do not review the conversation, weigh what might
+  help or reword the task. This is the usual case.
+- **Yes**: only then think about what to carry over. The new agent sees none of this conversation,
+  but it can read the repository, its CLAUDE.md and its history, so add only what this conversation
+  holds and the agent would go wrong or redo work without:
+  - a decision the user made here, or an option they ruled out;
+  - a finding that took work to reach: the cause that was found, with its `path:line` or the command
+    that showed it (the fact only, not how you got there);
+  - something the user said here that binds the work: a constraint, a name, a link, a deadline;
+  - a question that is still open and is the user's to answer.
 
-Leave out everything else: what the repository is, how it is built, standing rules from CLAUDE.md,
-first steps, and anything you would have to look up to write.
-
-When nothing in this conversation bears on the task (a fresh session, or the task is unrelated to
-what was discussed), the brief is the task and nothing more. That is the usual case, and it is fine.
+  Leave out everything else: what the repository is, how it is built, standing rules from CLAUDE.md,
+  first steps, and anything you would have to look up to write.
 
 Never put secrets, tokens or credentials in it. It must stay under 256 KB.
 

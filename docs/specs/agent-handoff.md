@@ -23,10 +23,12 @@ agent there with the brief as its first prompt, and the workspace app switches t
 
 1. **Writes the brief** to a temporary file, without investigating first (no file reads, searches or
    commands on the task; that is the new agent's work). The brief is the task: the user's words after
-   `/handoff`, or the work being discussed. It adds only what this conversation holds that the new
-   agent needs and cannot get from the repository: a decision the user made, a finding that took work
-   (with `file:line`), something the user said that binds the work, an open question. When the
-   conversation holds nothing of the kind, the brief is the task alone.
+   `/handoff`, or the work being discussed. One quick check decides the rest: when the conversation was
+   not about this task (a fresh session, or another topic), the brief is the task alone and the skill
+   goes straight on, with no review of the conversation. Only when it was about the task does the brief
+   add what this conversation holds that the new agent needs and cannot get from the repository: a
+   decision the user made, a finding that took work (with `file:line`), something the user said that
+   binds the work, an open question.
 2. **Picks the branch:** a name the user gave, else a short kebab-case name from the topic. The branch
    starts from kunj's default base (`resolveBaseRef()`); "from this branch" in the request starts it
    from the current branch (`--base <current>`).
