@@ -108,6 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireEditors()
         windowController.onNewSession = { [weak self] in self?.newSession(nil) }
         windowController.sidebar.rowMenu = { [weak self] env in self?.runner.rowMenu(env: env) }
+        windowController.sidebar.bulkMenu = { [weak self] envs in self?.runner.bulkMenu(envs: envs) }
         windowController.onToggleChanges = { [weak self] in self?.toggleChanges(nil) }
         windowController.sidebar.search.onEscape = { [weak self] in self?.windowController.terminalColumn.focusActive() }
         // --demo renders the mockup at the design's widths and saves nothing
@@ -569,6 +570,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return self.canSuspend(env) ? .suspend : nil
         }
         runner.suspendSession = { [weak self] env in self?.suspendSession(env) }
+        runner.isSuspended = { [weak self] env in self?.layoutKeeper?.isSuspended(env) ?? false }
+        runner.canSuspend = { [weak self] env in self?.canSuspend(env) ?? false }
+        runner.isOpen = { [weak self] env in
+            guard let self else { return false }
+            return !self.windowController.terminalColumn.registry.tabs(for: env.id).isEmpty
+                || self.layoutKeeper?.hasSavedTabs(env) == true
+        }
+        runner.clearMarks = { [weak self] in self?.windowController.sidebar.clearMarks() }
         runner.resumeSession = { [weak self] env in self?.resumeSession(env) }
         configure(windowController.overview)
         runner.resumeAgent = { [weak self] env in

@@ -83,6 +83,18 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   every tab (an unsaved editor asks), then `kunj worktree shell <b> --kill` and `kunj agent stop <b>
   --all` (containers: `kunj ct shell <b> --kill`, `kunj ct agent <b> --kill`), so its tmux sessions
   end too, the ones started outside the app included; its saved tabs are cleared.
+- **Multi-select (bulk actions):** ⌘-click marks or unmarks a row, ⇧-click marks the range from the
+  last row clicked (the selected row joins the marks on the first ⌘/⇧-click, as in Finder); a plain
+  click selects one row and drops the marks. Marked rows have the `raised` fill and a `link` border.
+  `RowSelection` (Core, tested) holds the marks; rows that leave the list lose theirs. Right-clicking a
+  marked row while two or more are marked opens `ActionRunner.bulkMenu` instead of the row menu: *N
+  selected*, then Suspend / Resume / Close Sessions, Start / Stop Containers, each with how many of the
+  marked rows it applies to and left out when none (`BulkTargets`), Copy Branch Names, Delete *N
+  worktrees and M containers*… and Clear Selection. Delete asks once (the list, a Force checkbox; the
+  main worktree is never included) and runs `kunj worktree remove` / `kunj ct remove` with `--json`
+  one after another, so their hooks and the remove guards apply to each; each one removed has its
+  session closed, and one alert lists those that failed with kunj's reason. Right-clicking an unmarked
+  row drops the marks and shows that row's menu.
 - **Header:** title, then a mono meta line: repo / branch · kind · ahead/behind · PR (link) · ports.
   Actions right-aligned: Shell ⌘T, Agent ⌘⇧A, Open in VS Code ⌘O (outlined) and Create PR ⌘⇧P (the one
   filled button), plus an overflow menu with start/stop/remove and worktree remove.

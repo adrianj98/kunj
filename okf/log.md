@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-11 (multi-select in the sidebar)
+* `apps/workspace-app.md`: ⌘/⇧-click marks several sidebar rows; right-click shows bulk Suspend, Resume, Close, Start/Stop Containers and Delete.
+
 ## 2026-12-01 (Files column lists the disk)
 * `apps/workspace-app.md`: the Files tree lists every file and folder on disk, one folder at a time when opened, not git's view; ignored entries stay faint.
 

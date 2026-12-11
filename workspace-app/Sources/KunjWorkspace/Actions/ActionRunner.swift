@@ -30,6 +30,12 @@ final class ActionRunner {
     /// The sidebar row menu's New Shell and Close Session.
     var openShell: (Environment) -> Void = { _ in }
     var closeSession: (Environment) -> Void = { _ in }
+    /// For the bulk menu: suspended, has running shells or agents, has an open session.
+    var isSuspended: (Environment) -> Bool = { _ in false }
+    var canSuspend: (Environment) -> Bool = { _ in false }
+    var isOpen: (Environment) -> Bool = { _ in false }
+    /// Drops the sidebar's marks once a bulk action ran.
+    var clearMarks: () -> Void = {}
     /// The window alerts are attached to.
     var window: () -> NSWindow? = { nil }
 
@@ -310,4 +316,96 @@ final class MenuAction: NSMenuItem {
     }
     required init(coder: NSCoder) { fatalError() }
     @objc private func fire() { run() }
+}
+
+// MARK: bulk actions
+
+extension ActionRunner {
+    /// The menu of two or more rows marked with ⌘/⇧-click: each item names how many of them it acts
+    /// on and is left out when it applies to none. Delete asks once for all of them.
+    func bulkMenu(envs: [Environment]) -> NSMenu {
+        let t = BulkTargets(envs, isSuspended: isSuspended, canSuspend: canSuspend, isOpen: isOpen)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let header = NSMenuItem(title: "\(envs.count) selected", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+        func add(_ title: String, _ targets: [Environment], _ run: @escaping (Environment) -> Void) {
+            guard !targets.isEmpty else { return }
+            menu.addItem(MenuAction(title: "\(title) (\(targets.count))") { [weak self] in
+                targets.forEach(run)
+                self?.clearMarks()
+            })
+        }
+        add("Suspend Sessions", t.suspend) { [weak self] in self?.suspendSession($0) }
+        add("Resume Sessions", t.resume) { [weak self] in self?.resumeSession($0) }
+        add("Close Sessions", t.close) { [weak self] in self?.closeSession($0) }
+        if !t.startContainers.isEmpty || !t.stopContainers.isEmpty { menu.addItem(.separator()) }
+        add("Start Containers", t.startContainers) { [weak self] in self?.perform(.ctStart, env: $0) }
+        add("Stop Containers", t.stopContainers) { [weak self] in self?.perform(.ctStop, env: $0) }
+        menu.addItem(.separator())
+        menu.addItem(MenuAction(title: "Copy Branch Names") { [weak self] in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(envs.map(\.branch).joined(separator: "\n"), forType: .string)
+            self?.clearMarks()
+        })
+        if !t.delete.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(MenuAction(title: "Delete \(BulkTargets.describe(t.delete))…") { [weak self] in
+                self?.confirmBulkDelete(t.delete, skipped: envs.count - t.delete.count)
+            })
+        }
+        menu.addItem(.separator())
+        menu.addItem(MenuAction(title: "Clear Selection") { [weak self] in self?.clearMarks() })
+        return menu
+    }
+
+    private func confirmBulkDelete(_ envs: [Environment], skipped: Int) {
+        let a = NSAlert()
+        a.messageText = "Delete \(BulkTargets.describe(envs))?"
+        var detail = envs.map { "• \($0.branch)\($0.kind == .container ? " (container)" : "")" }.joined(separator: "\n")
+        detail += "\n\nWorktree folders are deleted (their branches stay); containers lose their clone, volumes and services. "
+            + "Each one is refused while it holds uncommitted or unpushed work, unless Force."
+        if skipped > 0 { detail += "\n\nThe main worktree is never deleted (\(skipped) left out)." }
+        a.informativeText = detail
+        a.alertStyle = .warning
+        a.addButton(withTitle: "Delete")
+        a.addButton(withTitle: "Cancel")
+        a.buttons[0].hasDestructiveAction = true
+        let force = NSButton(checkboxWithTitle: "Force", target: nil, action: nil)
+        force.setAccessibilityLabel("Force removal")
+        a.accessoryView = force
+        let handle = { [weak self] (response: NSApplication.ModalResponse) in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.bulkDelete(envs, force: force.state == .on)
+        }
+        if let w = window() { a.beginSheetModal(for: w, completionHandler: handle) } else { handle(a.runModal()) }
+    }
+
+    /// `kunj worktree remove` / `ct remove` with `--json`, one after another (their hooks run;
+    /// a pre hook that fails keeps that one); each one removed also has its session closed. One
+    /// alert lists the ones that failed and why.
+    private func bulkDelete(_ envs: [Environment], force: Bool) {
+        guard let cli = cli() else { return }
+        clearMarks()
+        Task { @MainActor in
+            var failures: [String] = []
+            for env in envs {
+                guard let args = BulkTargets.deleteArguments(env, force: force) else { continue }
+                log("bulk delete: kunj \(args.joined(separator: " "))")
+                do {
+                    let _: RunResultJson = try await cli.run(args, cwd: env.repo.root, timeout: 600)
+                    self.closeSession(env)
+                } catch {
+                    let message = (error as? KunjCLIError)?.message ?? "\(error)"
+                    failures.append("\(env.branch): \(message)")
+                }
+            }
+            if !failures.isEmpty {
+                self.alert("\(failures.count) of \(envs.count) could not be deleted",
+                           detail: failures.joined(separator: "\n\n"), style: .warning)
+            }
+        }
+    }
 }

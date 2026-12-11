@@ -2,6 +2,16 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-11 — Multi-select worktrees in the workspace app
+
+Why: you wanted to select several worktrees and act on them at once (delete, suspend, …).
+- Sidebar rows: ⌘-click toggles a mark, ⇧-click marks a range, a plain click clears them
+  (`RowSelection` in Core, with tests; marked rows get a `link` border).
+- Right-click on a marked row: a bulk menu with Suspend / Resume / Close Sessions, Start / Stop
+  Containers, Copy Branch Names, Delete… (`BulkTargets` decides which rows each applies to).
+- Bulk delete asks once (Force checkbox), then runs `worktree remove` / `ct remove --json` one by one
+  and reports the failures in one alert; the main worktree is never deleted.
+
 ## 2026-12-10 — /handoff: no deliberating when the conversation is unrelated
 
 Why: you said the handoff thinks too much before handing off. The brief step now starts with one quick

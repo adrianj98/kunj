@@ -16,6 +16,10 @@ final class SidebarView: NSView {
     var isOpen: (Environment) -> Bool = { _ in true } { didSet { reload() } }
     /// A row's right-click menu.
     var rowMenu: (Environment) -> NSMenu? = { _ in nil }
+    /// The right-click menu of a marked row while two or more are marked: the marked environments, in sidebar order.
+    var bulkMenu: ([Environment]) -> NSMenu? = { _ in nil }
+    /// Rows marked with ⌘- and ⇧-click for a bulk action.
+    private(set) var selection = RowSelection()
     /// Whether an environment's session is suspended (its status reads "Suspended").
     var isSuspended: (Environment) -> Bool = { _ in false }
     /// Repository roots whose `N more…` row is expanded (for this run).
@@ -241,7 +245,8 @@ final class SidebarView: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self, userInfo: nil))
         list.onSelect = { [weak self] id in self?.onSelect(id) }
-        list.rowMenu = { [weak self] env in self?.rowMenu(env) }
+        list.onClick = { [weak self] id, kind in self?.click(id, kind) }
+        list.rowMenu = { [weak self] env in self?.menu(for: env) }
         list.onToggleMore = { [weak self] root in
             guard let self else { return }
             if self.expanded.contains(root) { self.expanded.remove(root) } else { self.expanded.insert(root) }
@@ -292,6 +297,34 @@ final class SidebarView: NSView {
     /// Lists again (a tab opened or closed changes which sessions are open).
     func reloadRows() { reload() }
 
+    /// A row clicked: a plain click selects it and clears the marks, ⌘/⇧ mark rows without
+    /// changing what the panel shows.
+    private func click(_ id: String, _ kind: RowSelection.Click) {
+        selection.click(id, kind, order: list.rows.map(\.environment.id), selectedId: selectedId)
+        showMarks()
+        if kind == .plain { onSelect(id) }
+    }
+
+    /// The marks are dropped (after a bulk action, or Clear Selection).
+    func clearMarks() {
+        selection.clear()
+        showMarks()
+    }
+
+    private func showMarks() { list.rows.forEach { $0.marked = selection.contains($0.environment.id) } }
+
+    /// Right-click: on one of two or more marked rows, the bulk menu for all of them; elsewhere the
+    /// row's own menu, and the marks go (the menu is about that row only).
+    private func menu(for env: Environment) -> NSMenu? {
+        if selection.contains(env.id), selection.marked.count > 1 {
+            let byId = Dictionary(list.rows.map { ($0.environment.id, $0.environment) }, uniquingKeysWith: { a, _ in a })
+            let envs = list.rows.map(\.environment.id).filter(selection.contains).compactMap { byId[$0] }
+            return bulkMenu(envs)
+        }
+        if !selection.isEmpty { clearMarks() }
+        return rowMenu(env)
+    }
+
     private func timeText(_ id: String) -> String { lastActivity(id).map { relativeTime($0) } ?? "" }
 
     private func usageOf(_ e: Environment) -> SessionUsage? {
@@ -307,6 +340,9 @@ final class SidebarView: NSView {
         overviewRow.count = n
         list.set(groups: groups(), selectedId: selectedId, time: timeText)
         list.rows.forEach { $0.usage = usageOf($0.environment); $0.showUsage = hovering; $0.suspended = isSuspended($0.environment) }
+        // a row that left the list (deleted, collapsed, filtered out) loses its mark
+        selection.keep(only: list.rows.map(\.environment.id))
+        showMarks()
         list.frame.size.width = scroll.contentSize.width
         list.needsLayout = true
         // other rows: the lanes go beside them again
@@ -323,6 +359,7 @@ private final class SidebarListView: NSView {
         didSet { rows.forEach { $0.theme = theme }; moreRows.values.forEach { $0.theme = theme }; needsDisplay = true }
     }
     var onSelect: (String) -> Void = { _ in }
+    var onClick: (String, RowSelection.Click) -> Void = { _, _ in }
     var rowMenu: (Environment) -> NSMenu? = { _ in nil }
     var onToggleMore: (String) -> Void = { _ in }
     var onToggleCollapsed: (String) -> Void = { _ in }
@@ -369,6 +406,7 @@ private final class SidebarListView: NSView {
                 }
                 let r = SidebarRowView(environment: e, time: time(e.id), selected: e.id == selectedId, theme: theme)
                 r.onSelect = { [weak self] id in self?.onSelect(id) }
+                r.onClick = { [weak self] id, kind in self?.onClick(id, kind) }
                 r.rowMenu = { [weak self] env in self?.rowMenu(env) }
                 addSubview(r)
                 return r

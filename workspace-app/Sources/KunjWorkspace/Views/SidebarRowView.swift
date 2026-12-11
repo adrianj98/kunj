@@ -8,7 +8,7 @@ import KunjWorkspaceCore
 /// (mono 11; the full path in the tooltip) · status verb
 /// (sans 11, `amber` when waiting), and at the right, while the mouse is over the sidebar, the CPU and
 /// memory of the worktree's kunj sessions (mono 11, `muted`, `amber` from 50 % CPU) when the whole line fits. Selected: `raised` fill and
-/// `borderStrong` border; hover: `raised` at 50 %.
+/// `borderStrong` border; marked for a bulk action (⌘- or ⇧-click): `raised` fill and a `link` border; hover: `raised` at 50 %.
 final class SidebarRowView: NSView {
     static let height: CGFloat = 54
 
@@ -33,8 +33,14 @@ final class SidebarRowView: NSView {
     var selected: Bool {
         didSet { if selected != oldValue { needsDisplay = true; setAccessibilitySelected(selected) } }
     }
+    /// Marked for a bulk action (the sidebar's `RowSelection`).
+    var marked = false {
+        didSet { if marked != oldValue { needsDisplay = true } }
+    }
     var theme: Theme { didSet { needsDisplay = true } }
     var onSelect: ((String) -> Void)?
+    /// A click with its modifiers: ⌘ toggles the mark, ⇧ marks a range (nil: every click selects).
+    var onClick: ((String, RowSelection.Click) -> Void)?
     /// The row's right-click menu (the runner's `rowMenu`).
     var rowMenu: ((Environment) -> NSMenu?)?
     private var hovering = false { didSet { needsDisplay = true } }
@@ -63,16 +69,20 @@ final class SidebarRowView: NSView {
     override var isFlipped: Bool { true }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func mouseDown(with event: NSEvent) { onSelect?(environment.id) }
+    override func mouseDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let kind: RowSelection.Click = flags.contains(.command) ? .toggle : flags.contains(.shift) ? .extend : .plain
+        if let onClick { onClick(environment.id, kind) } else { onSelect?(environment.id) }
+    }
     override func menu(for event: NSEvent) -> NSMenu? { rowMenu?(environment) }
     override func accessibilityPerformPress() -> Bool { onSelect?(environment.id); return true }
 
     override func draw(_ dirtyRect: NSRect) {
         let radius = DesignTokens.Radius.card
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
-        if selected {
+        if selected || marked {
             theme.color(\.raised).setFill(); box.fill()
-            theme.color(\.borderStrong).setStroke(); box.lineWidth = 1; box.stroke()
+            theme.color(marked ? \.link : \.borderStrong).setStroke(); box.lineWidth = 1; box.stroke()
         } else if hovering {
             theme.color(\.raised, alpha: 0.5).setFill(); box.fill()
         }

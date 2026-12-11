@@ -275,6 +275,13 @@ To pause a session yourself, right-click its row and choose **Suspend Session** 
 **Environment > Suspend Session**, ⌘⇧U). Its shells and agents stop and their tmux sessions end,
 freeing their CPU and memory; the tabs stay, and **Resume Session** starts them again.
 
+To act on several sessions at once, ⌘-click rows to mark them (⇧-click marks a range), then
+right-click one of the marked rows. The menu offers **Suspend Sessions**, **Resume Sessions**,
+**Close Sessions**, **Start Containers**, **Stop Containers**, **Copy Branch Names** and
+**Delete…**, each with how many of the marked rows it applies to. Delete asks once for all of them;
+each worktree or container holding uncommitted or unpushed work is kept unless you tick **Force**,
+and the main worktree is never deleted. A plain click on a row drops the marks.
+
 To bring back an agent whose tab you closed, or one that exited, use **Environment > Resume
 Agent…** (⌘⇧R) or **Resume Agent…** in the sidebar row's menu. It lists the worktree's saved
 Claude conversations that are not running, newest first, by their first prompt; pick one and it
