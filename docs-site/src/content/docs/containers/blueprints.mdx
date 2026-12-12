@@ -78,6 +78,20 @@ kunj ct blueprint init
 Next: commit .kunj/blueprint.json; kunj ct start <branch> builds the snapshot on first use
 ```
 
+### Let Claude write it
+
+`init` only reads lockfiles and version files. The `/kunj:blueprint` skill (in every agent kunj starts;
+`kunj install skill` copies it for any other Claude Code as `/blueprint`) starts from `init` and then reads
+how the project is really built: README, CI workflows, Dockerfiles, compose files, the Makefile. It fills in
+`setup`, `maintain`, `services` and `aliases`, and checks the result with `kunj ct blueprint status`.
+
+It keeps secrets out of the blueprint. It reads only the *names* of the variables the project needs
+(from `.env.example`, compose files, CI secrets and the code), never a real `.env`, and reports each one
+with the `kunj secret set NAME --targets container` command for you to run. A step that needs a credential
+goes in `maintain`, which runs in the branch container with its secrets, never in `setup`, which builds the
+snapshot with none. AWS uses the `aws` preset, which mints short-lived credentials from your own login.
+Service passwords in the file are throwaway local values only.
+
 It recognises npm, yarn, pnpm and bun (from `packageManager` or the lockfile), a `build` script,
 Node versions in `.nvmrc`, `.node-version` and `engines.node`, Playwright, a Supabase project,
 Poetry, uv and `requirements.txt`, `.python-version` and `requires-python`, Go modules, Cargo and

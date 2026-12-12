@@ -15,7 +15,8 @@ image; later branch containers start from it with dependencies installed. Tools 
 [presets](/containers/presets.md). This is provisioning only: there are no lint, test or run commands.
 
 `blueprint.ts` parses, validates, resolves and hashes the file; `infer.ts` writes a first version
-(`kunj ct blueprint init`); `provision.ts` runs it in a container. The blueprint on a branch is treated
+(`kunj ct blueprint init`), which the `/blueprint` skill (`claude-plugin/skills/blueprint/`) refines from README,
+CI and compose files, reading secret names only and sending values to `kunj secret`; `provision.ts` runs it in a container. The blueprint on a branch is treated
 as hostile; the host checkout and `~/.kunj` are trusted.
 
 # The file

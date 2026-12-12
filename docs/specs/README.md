@@ -39,6 +39,7 @@ page only says where each thing stands.
 
 | Work | Spec | Commits |
 | --- | --- | --- |
+| `/blueprint` skill: Claude writes `.kunj/blueprint.json` from `init` plus README, CI, compose and Dockerfiles; secrets by name only, routed to `kunj secret` | [blueprints.md](blueprints.md#the-blueprint-skill) | (this commit) |
 | Workspace app: multi-select sidebar rows (⌘/⇧-click) and a bulk menu: suspend, resume, close, start/stop containers, delete (one confirmation, `--json` removes in turn) | [workspace-ide.md](workspace-ide.md) | (this commit) |
 | Your Claude Code config in branch containers (G5): CLAUDE.md, agents, commands, safe settings, enabled plugins, MCP servers without credentials or host paths, on every start | [claude-config.md](claude-config.md) | (this commit) |
 | Keep files and `container.env`/env secrets on every `ct start` (G4, G9): keep files re-applied over unchanged copies only, `kunj ct keep apply [--force]`; `~/.kunj/env.sh` for login shells and agents | [start-refresh.md](start-refresh.md) | (this commit) |

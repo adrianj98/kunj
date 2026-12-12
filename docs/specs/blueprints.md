@@ -22,6 +22,7 @@ snapshot. This phase is provisioning only: no lint, test or run commands and no 
 | Snapshot rebuilt on a schedule or when a lockfile changes on origin | Not started |
 | Build-time secrets for private registries | Not started |
 | `lockfiles` optional, none hashed by default | Shipped (8a53c51) |
+| `/blueprint` skill: Claude writes the blueprint from `init` plus README, CI, compose and Dockerfiles; secrets by name only | Shipped (this commit) |
 
 ## Design
 
@@ -217,6 +218,26 @@ package's vite config points at `../../../ideazone`, a sibling repo outside driv
 **alertd-core** (no blueprint yet): `init` would propose Node 24, Yarn through corepack and Playwright;
 its Postgres and Pulsar now fit blueprint `services` or its compose file.
 
+### The `/blueprint` skill
+
+`claude-plugin/skills/blueprint/SKILL.md` (in `KUNJ_SKILLS`, so `kunj install skill` copies it; every kunj
+agent has it as `/kunj:blueprint`). `init` only sees lockfiles and version files; the skill starts from
+`init --yes` (or the existing file, never overwritten with `--yes`), reads the README, CI workflows,
+Dockerfiles, compose files, the Makefile and the devcontainer, writes `tools`, `setup`, `maintain`,
+`services`, `aliases` and `notes`, and checks with `blueprint status --json`. It does not build the snapshot
+unless asked.
+
+Secrets, because the file is committed and editable by any branch and the snapshot is an image:
+
+| Rule | Why |
+| --- | --- |
+| Read variable **names** only (templates, compose keys, CI `secrets.X`, code), never a real `.env` or credential file | Values would enter the conversation, and from there the file |
+| No credential in the file; a service password only as a throwaway local value | Services sit on the branch's private network and are never published |
+| A step that needs a credential goes in `maintain`, never `setup` | `setup` runs in the snapshot build with no forwarded env; `maintain` runs `sh -lc` after `renderEnvFile()`, so it has the container secrets |
+| Each needed secret is reported with `kunj secret set NAME --targets container` (or `import`) for the user to run | Values go through the hidden prompt into the vault, never through the agent or argv |
+| AWS through the `aws` preset | Short-lived credentials from the laptop's login, nothing stored |
+| Scan the JSON for token shapes before writing | Last guard against a copied value |
+
 ## Decisions
 
 - **Where it lives** (2026-10-22): `.kunj/blueprint.json` in the repo, else the host copy; later the
@@ -263,6 +284,7 @@ its Postgres and Pulsar now fit blueprint `services` or its compose file.
 | `src/lib/container/seed.ts` | `seedScript({ seedFrom, bundlePath })` and the sentinels |
 | `src/commands/container.ts` | The `blueprint` sub-actions and the snapshot step of `start` |
 | `.kunj/blueprint.json` | kunj's own blueprint |
+| `claude-plugin/skills/blueprint/SKILL.md` | The `/blueprint` skill |
 
 `npm run test:docker` covers the snapshot (labels, `jq` from the apt preset, seed contents, no secret
 ENV), a snapshot via the bundle (no `git clone git://` exec, seed HEAD is origin's), a start from it (no

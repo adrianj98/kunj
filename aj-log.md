@@ -2349,3 +2349,16 @@ The user asked to be able to choose a remote in the app when remotes are availab
   more than the task. docs/specs/agent-handoff.md step 1 updated to match.
   Why: the user said the skill does too much before handing off; it should add context only when something from the
   current context is needed, and otherwise just hand it off.
+
+## 2026-12-12 /blueprint skill
+
+- claude-plugin/skills/blueprint/SKILL.md: a skill that writes or improves `.kunj/blueprint.json` for the current repo.
+  It starts from `kunj ct blueprint init --yes` (or the existing file), reads README, CI workflows, Dockerfiles, compose
+  files, Makefile and devcontainer, fills tools/setup/maintain/services/aliases/notes, and checks with
+  `kunj ct blueprint status --json`. Secrets: reads variable names only (never a real `.env`), puts no credential in the
+  file (service passwords only as throwaway local values), keeps credential-needing steps in `maintain` (which has the
+  container secrets) not `setup` (snapshot build, no env), reports each needed secret with the `kunj secret set` command
+  for the user to run, uses the `aws` preset for AWS, and scans the JSON for token shapes before writing.
+  Why: the user asked for a skill that generates a blueprint for the current repo and how it deals with secrets.
+- src/lib/skills.ts: `blueprint` added to `KUNJ_SKILLS` so `kunj install skill` copies it.
+- Docs: docs/specs/blueprints.md (status row, skill section, code map), specs README, okf, docs-site blueprints page.

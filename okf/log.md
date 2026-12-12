@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-12 (/blueprint skill)
+* `containers/blueprints.md`: the `/blueprint` skill writes the blueprint from `init` plus the project's own build files, keeping secrets out.
+
 ## 2026-12-11 (multi-select in the sidebar)
 * `apps/workspace-app.md`: ⌘/⇧-click marks several sidebar rows; right-click shows bulk Suspend, Resume, Close, Start/Stop Containers and Delete.
 
