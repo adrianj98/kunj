@@ -26,6 +26,8 @@ describe('kunj agent start --detach / --open-in-app / --prompt-file', () => {
   it('reads the open flag and the id of a session', () => {
     expect(parseTaggedSessionLine('kunj-a-b-123456\t/w/x\tapp')).toEqual({ name: 'kunj-a-b-123456', worktree: '/w/x', open: 'app' });
     expect(parseTaggedSessionLine('kunj-a-b-123456\t/w/x\t')).toEqual({ name: 'kunj-a-b-123456', worktree: '/w/x', open: '' });
+    expect(parseTaggedSessionLine('kunj-a-b-123456\t/w/x\t\tantigravity')).toEqual({ name: 'kunj-a-b-123456', worktree: '/w/x', open: '', agent: 'antigravity' });
+    expect(parseTaggedSessionLine('kunj-a-b-123456\t/w/a\tb\tapp\tclaude')).toEqual({ name: 'kunj-a-b-123456', worktree: '/w/a\tb', open: 'app', agent: 'claude' });
     expect(parseTaggedSessionLine('main\t\t')).toEqual({ name: 'main', worktree: '', open: '' });
     expect(parseTaggedSessionLine('main')).toEqual({ name: 'main', worktree: '' });
     expect(agentIdOf('kunj-app-x-abc123-a-handoff')).toBe('handoff');

@@ -10,8 +10,8 @@ import { getKunjDir, loadResolvedConfig } from '../lib/config';
 import { getCurrentBranch } from '../lib/git';
 import { findWorktreeIn, listWorktreesDetailed } from '../lib/worktree';
 import { repoIdentity } from '../lib/repo-identity';
-import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, agentSessionId, conversationTitle, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, AGENT_NAMES, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
-import { adapterFor } from '../lib/agents';
+import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, agentSessionId, readAgentResumeKind, clearAgentState, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, AGENT_NAMES, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
+import { adapterFor, adapterOf } from '../lib/agents';
 import { activePlans, buildOverview, subagentLabel } from '../lib/agent-overview';
 import { PLAN_ENV, agentPlanDir, agentPlanFile, recordedPlanSessions, parentLine, planNudge, planPosition, readPlanFile, reducePlan } from '../lib/agent-plan';
 import type { AgentForgetJson, AgentOverviewJson, AgentPlanItemJson, AgentPlanJson, AgentPlanStepJson, AgentSavedJson, AgentSessionJson, AgentStartJson, AgentStatusJson, AgentStopJson } from '../lib/json-types';
@@ -35,7 +35,7 @@ interface AgentOptions {
 // The largest brief --prompt-file takes (it becomes one shell argument)
 const MAX_PROMPT_BYTES = 256 * 1024;
 
-const ACTIONS = ['start', 'status', 'stop', 'saved', 'forget', 'plan', 'overview', 'nudge', 'mcp'];
+const ACTIONS = ['start', 'status', 'stop', 'saved', 'forget', 'plan', 'overview', 'nudge', 'hook', 'mcp'];
 
 // `kunj agent overview --containers` stops waiting for the containers after this long
 const OVERVIEW_CONTAINERS_TIMEOUT_MS = 8000;
@@ -48,14 +48,14 @@ export class AgentCommand extends BaseCommand {
       arguments: '[action] [branch]',
       options: [
         { flags: '--command <cmd>', description: 'Command to run (default: the agent.command setting)' },
-        { flags: '--agent <name>', description: 'Agent to run: claude or antigravity (agent.antigravityCommand, default agy); --command wins' },
+        { flags: '--agent <name>', description: 'Agent to run: claude or antigravity (agent.antigravityCommand, default agy; without it agent.default, else agent.command); --command wins' },
         { flags: '--no-tmux', description: 'Run the agent directly in this terminal, without a tmux session' },
         { flags: '--session <id>', description: "One of several agents of the worktree: its own tmux session (<agent session>-a-<id>; letters, digits, _ and -, up to 32)" },
-        { flags: '--resume', description: "[start] When the session is not running, resume its agent's last Claude conversation (saved by a hook)" },
+        { flags: '--resume', description: "[start] When the session is not running, resume its agent's last conversation (saved by a hook)" },
         { flags: '--teleport <session>', description: '[start] Continue a Claude Code web session here (claude --teleport <session>; a session id or its claude.ai/code URL; a new session only)' },
         { flags: '--all', description: '[stop] Stop the default session and every --session one (exit 0 when none runs); [forget] forget every saved conversation of the worktree; [plan] the agents of every worktree of the repository' },
         { flags: '--detach', description: '[start] Start the tmux session without attaching to it (no terminal needed); a running one is left as it is' },
-        { flags: '--prompt-file <file>', description: "[start] The agent's first prompt, read from a file (claude only; a new session only)" },
+        { flags: '--prompt-file <file>', description: "[start] The agent's first prompt, read from a file (claude or antigravity; a new session only)" },
         { flags: '--containers', description: "[overview] Also the agents in this repository's running branch containers" },
         { flags: '--exec-script', description: '[start] Print the sh line that attaches instead of attaching (a terminal runs it as sh -c, so no kunj process waits beside it)' },
         { flags: '--open-in-app', description: '[start] Ask the workspace app to open, select and focus a tab for the new session' },
@@ -65,7 +65,7 @@ export class AgentCommand extends BaseCommand {
         '  start [branch]    run the agent in the worktree\'s tmux session, or reattach to it (default)',
         '  status [branch]   whether the session exists',
         '  stop [branch]     kill the session',
-        '  saved [branch]    saved Claude conversations of sessions that are not running (to resume)',
+        '  saved [branch]    saved conversations of sessions that are not running (to resume)',
         '  forget [branch]   forget a saved conversation (--session <id>, or --all)',
         '  plan [branch]     where each agent is in its plan: its task list as steps, subagents, branch changes',
         '  overview          the running agents of the repository, grouped and laid out as lines of stops (for the apps)',
@@ -79,25 +79,27 @@ export class AgentCommand extends BaseCommand {
         'start then act on that one. status without it reports every agent of the worktree; stop --all',
         'ends them all. stop with --session or --all exits 0 even when nothing ran.',
         '',
-        '--resume: a Claude agent saves its conversation id as it starts; when its session was ended',
-        '(the app quit with Close All, a reboot), start --resume runs claude --resume <id> in a new one.',
+        '--resume: an agent saves its conversation id as it starts; when its session was ended (the app',
+        'quit with Close All, a reboot), start --resume goes on with it in a new one, in the same agent',
+        '(claude --resume <id>, agy --conversation <id>).',
         '`saved` lists those conversations with their first prompt; resume one with',
         '`kunj agent start <branch> --session <id> --resume` (no --session for the default one).',
         '--teleport: `kunj agent start <branch> --teleport session_01…` runs claude --teleport in the worktree;',
         'claude checks out the web session\'s branch there, so that branch must not be checked out elsewhere.',
         '',
         '--detach starts the session in the background and returns (with --json: branch, worktree,',
-        'session, id, started). --prompt-file gives a new claude agent its first prompt; --open-in-app',
+        'session, id, started). --prompt-file gives a new agent its first prompt; --open-in-app',
         'has the workspace app switch to it. The /handoff skill (kunj install skill) uses all three.',
         '',
-        'plan: a Claude agent\'s hooks record its task list (agent.plan, default on); `plan` prints the',
+        'plan: an agent\'s hooks record its task list (agent.plan, default on); `plan` prints the',
         'steps with the current one marked, `plan --all` for every worktree, `--json` for the apps.',
         '`overview --json` is what a window needs to draw them: the running agents of the repository',
         '(with --containers also those in its branch containers), an agent that another one started',
         'under its parent, their text and the position of every stop, loop and marker.',
         '',
-        '--agent antigravity runs the Antigravity CLI (agy) instead of agent.command. Only Claude Code',
-        'reports when it waits for input; another agent shows as running while its session lives.',
+        '--agent antigravity runs the Antigravity CLI (agy), with kunj\'s hooks, skills and set_plan and your',
+        'Claude Code skills (agent.shareSkills). It shows as waiting when its turn is over or it asks a',
+        'question, not yet while it asks for permission. Any other command shows as running.',
       ].join('\n'),
     });
   }
@@ -124,6 +126,11 @@ export class AgentCommand extends BaseCommand {
       const { servePlanMcp } = await import('../lib/plan-mcp');
       const { getVersion } = await import('../lib/version');
       return servePlanMcp(getVersion());
+    }
+    // an agy hook event whose input needs parsing (agents/antigravity-hook.ts); `target` is the event
+    if (verb === 'hook') {
+      const { runAgyHook } = await import('../lib/agents/antigravity-hook');
+      return runAgyHook(target ?? '');
     }
     if (verb === 'nudge') {
       const file = process.env.KUNJ_AGENT_PLAN;
@@ -260,8 +267,10 @@ export class AgentCommand extends BaseCommand {
     fs.mkdirSync(agentStateDir(kunjDir), { recursive: true });
     const resumeFile = agentResumeFile(kunjDir, session);
     fs.mkdirSync(path.dirname(resumeFile), { recursive: true });
-    const agentCmd = opts.command || agentCommand(opts.agent, config.agent);
-    const adapter = adapterFor(agentCmd);
+    // only Claude teleports, whatever agent.default is
+    const named = opts.agent ?? (teleportArg && config.agent?.default === 'antigravity' ? 'claude' : undefined);
+    let agentCmd = opts.command || agentCommand(named, config.agent);
+    let adapter = adapterFor(agentCmd);
     const hooks = config.agent?.hooks !== false;
     // A running session is reattached below; only a new one resumes the saved conversation
     // a failed listing does not mean it is not running: ask tmux about this one
@@ -270,8 +279,16 @@ export class AgentCommand extends BaseCommand {
     // is given a new conversation (a brief, a teleport)
     const suspendedFile = agentSuspendedFile(stateFile);
     const suspended = !alreadyRunning && !(sessions?.includes(session) ?? false) && fs.existsSync(suspendedFile);
-    const resumeId = (opts.resume || (suspended && !opts.promptFile && opts.teleport === undefined)) && !(sessions?.includes(session) ?? false)
+    const savedId = (opts.resume || (suspended && !opts.promptFile && opts.teleport === undefined)) && !(sessions?.includes(session) ?? false)
       ? readAgentResume(resumeFile) : null;
+    // A conversation goes on in the agent it was had with: that one is started when none was named
+    const savedKind = savedId ? readAgentResumeKind(resumeFile) : null;
+    if (savedKind && adapter?.kind !== savedKind && !opts.agent && !opts.command && (savedKind !== 'claude' || adapter)) {
+      agentCmd = agentCommand(savedKind, config.agent);
+      adapter = adapterFor(agentCmd);
+    }
+    const resumeId = savedKind && adapter && adapter.kind !== savedKind ? null : savedId;
+    if (savedId && !resumeId && !this.jsonMode) process.stderr.write(`The saved conversation is ${adapterOf(savedKind!).title}'s, so ${adapter!.title} starts a new one.\n`);
     if (suspended) {
       try { fs.unlinkSync(suspendedFile); } catch { /* gone */ }
       if (resumeId && !opts.resume && !this.jsonMode) process.stderr.write(`Resuming ${session}, suspended after waiting for input.\n`);
@@ -314,6 +331,7 @@ export class AgentCommand extends BaseCommand {
     const prepared = adapter && !inUse
       ? await adapter.prepare({ command: agentCmd, hooks, ...wanted, session, worktree: wt.path, gitCommonDir: listing.gitCommonDir, shareSkills: config.agent?.shareSkills !== false, running: sessions })
       : null;
+    if (!inUse) clearAgentState(stateFile);
     if (prepared?.notice) process.stderr.write(`${prepared.notice}\n`);
     const integrated = adapter !== null && prepared?.integrated !== false;
     // The plan record (agent-plan.ts), and whether the agent is asked to keep a plan (agent.taskList)
@@ -347,13 +365,15 @@ export class AgentCommand extends BaseCommand {
       // read only by the hooks that see the agent wait (agent.hooks)
       ...(Number.isFinite(suspendAfter) && suspendAfter > 0 && hooks && integrated ? { KUNJ_AGENT_SUSPEND_AFTER: String(Math.round(suspendAfter * 60)) } : {}),
       ...(withPlan ? { KUNJ_AGENT_PLAN: planFile, ...adapter!.planEnv } : {}),
+      // what /handoff passes on, so the work goes to the same kind of agent
+      ...(adapter ? { KUNJ_AGENT_KIND: adapter.kind } : {}),
     };
     // Without TMUX, tmux refuses to nest when run from a pane (or an app started in one)
     const { TMUX: _tmux, ...env } = process.env;
     // What the tmux client itself runs with. A client that starts the tmux server gives it its
     // environment, and every later session inherits that: the plan variables go to this session only
     // (new-session -e), or another agent started from any tmux pane would look handed off by this one.
-    const planNames = ['KUNJ_AGENT_PLAN', ...Object.keys(PLAN_ENV)];
+    const planNames = ['KUNJ_AGENT_PLAN', 'KUNJ_AGENT_KIND', ...Object.keys(PLAN_ENV)];
     const tmuxEnv = Object.fromEntries(Object.entries({ ...env, ...vars }).filter(([name]) => !planNames.includes(name)));
     // Like kunj ct agent in an image without tmux: the agent runs here and ends with the terminal
     // agent.tmux false: direct, like --no-tmux (no hint: the user chose it), except that an agent still
@@ -369,10 +389,10 @@ export class AgentCommand extends BaseCommand {
           tmux === 'missing' ? '--detach needs tmux, which is not installed. Install it (macOS: `brew install tmux`).'
             : '--detach needs a tmux session; drop --no-tmux (or set agent.tmux to true).');
       }
-      const result: AgentStartJson = { branch: wt.branch, worktree: wt.path, session, id: id ?? null, started: !alreadyRunning };
+      const result: AgentStartJson = { branch: wt.branch, worktree: wt.path, session, id: id ?? null, started: !alreadyRunning, ...(adapter && !alreadyRunning ? { agent: adapter.kind } : {}) };
       if (!alreadyRunning) {
         const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch, [loginShell(), '-lc', command]), vars,
-          { status: config.agent?.tmuxStatus === true, worktree: wt.path, detach: true, openInApp: opts.openInApp });
+          { status: config.agent?.tmuxStatus === true, worktree: wt.path, detach: true, openInApp: opts.openInApp, agent: adapter?.kind });
         const code = await runTmux(argv, wt.path, tmuxEnv);
         if (code !== 0) throw new AgentError('start-failed', `tmux could not start ${session} (exit ${code}).`);
         // the skill reports the branch the worktree ended on, or why the teleport failed
@@ -393,7 +413,7 @@ export class AgentCommand extends BaseCommand {
     // Host secrets: in tmux, `kunj run` unlocks the vault inside the session (new-session -e would put
     // the values in argv; KUNJ_* stay there); directly, the same resolution in-process.
     if (!direct) {
-      const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch, [loginShell(), '-lc', command]), vars, { status: config.agent?.tmuxStatus === true, worktree: wt.path, openInApp: opts.openInApp });
+      const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch, [loginShell(), '-lc', command]), vars, { status: config.agent?.tmuxStatus === true, worktree: wt.path, openInApp: opts.openInApp, ...(adapter && !inUse ? { agent: adapter.kind } : {}) });
       // --exec-script: the terminal's sh becomes the tmux client (EXEC_SCRIPT_RUNNER)
       if (opts.execScript) {
         process.stdout.write(execScript(argv, wt.path, tmuxEnv));
@@ -530,11 +550,13 @@ export class AgentCommand extends BaseCommand {
         const isRunning = running ? running.includes(s.session) : null;
         const text = readPlanFile(agentPlanFile(kunjDir, s.session));
         if (!text.trim() && isRunning !== true) continue;
-        const { branch: _branch, transcript, ...plan } = reducePlan(text, roots);
+        const { branch: _branch, transcript, agent: recordedAgent, ...plan } = reducePlan(text, roots);
+        const agent = s.agent ?? recordedAgent;
         plans.push({
           session: s.session, id: s.id, branch: wt.branch!, worktree: wt.path,
           running: isRunning, state: isRunning === false ? null : readAgentState(agentStateFile(kunjDir, s.session)),
-          ...plan, title: plan.title ?? conversationTitle(transcript),
+          ...(agent ? { agent } : {}),
+          ...plan, title: plan.title ?? adapterOf(agent ?? 'claude').conversationTitle(transcript),
         });
       }
     }

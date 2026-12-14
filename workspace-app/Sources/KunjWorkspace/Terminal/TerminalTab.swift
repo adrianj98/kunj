@@ -12,7 +12,7 @@ final class TerminalTab: LocalProcessTerminalView {
     /// Changes when the worktree checks out another branch (`TabRegistry.move`).
     var envId: String
     let kind: TabKind
-    let spec: TerminalSpec?
+    private(set) var spec: TerminalSpec?
     var title: String
     /// The title the program set (OSC 0/2), shown as the pill's tooltip.
     private(set) var programTitle: String?
@@ -23,6 +23,14 @@ final class TerminalTab: LocalProcessTerminalView {
     var startedAt = Date()
     var onExit: ((TerminalTab) -> Void)?
     var onTitle: ((TerminalTab) -> Void)?
+
+    /// The agent its session turned out to run (`TabRegistry.nameAgents`): saved with the tab, and its
+    /// title unless the program already set one.
+    func name(_ agent: AgentChoice) {
+        if title == spec?.title { title = agent.title }
+        spec?.agent = agent.rawValue
+    }
+
     /// A ⌘-clicked link; true when it was handled (a file opened in an editor tab), else the
     /// default opener gets it.
     var onOpenLink: ((TerminalTab, String) -> Bool)?

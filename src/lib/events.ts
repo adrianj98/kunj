@@ -391,6 +391,7 @@ export async function watchEvents(options: WatchEventsOptions): Promise<void> {
         emit({
           type: 'agent', session: s, running: true,
           ...(id !== undefined ? { id } : {}),
+          ...(tag?.agent ? { agent: tag.agent } : {}),
           ...(tag?.worktree ? { worktree: tag.worktree } : {}),
           ...(tag?.open === 'app' ? { open: 'app' as const } : {}),
           at: at(),

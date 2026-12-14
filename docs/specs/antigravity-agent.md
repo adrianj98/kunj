@@ -1,8 +1,8 @@
 # Antigravity as a first-class agent
 
-*Designed 2026-12-14, not built.* Everything `kunj agent` does for Claude Code should work for the
+*Designed and phases 1–4 built 2026-12-14; containers and permission prompts are not built.* Everything `kunj agent` does for Claude Code should work for the
 Antigravity CLI (`agy`) too: waiting state, resume, plan and Overview, first prompt, handoff, skills,
-idle suspend, containers. Today `--agent antigravity` only runs `agy` in a tmux session.
+idle suspend, containers. Before this, `--agent antigravity` only ran `agy` in a tmux session.
 
 **The design in one line:** put everything kunj knows about one agent CLI behind an `AgentAdapter`, and
 give `agy` a kunj plugin, loaded per session with `--add-dir`, whose hooks write the state, resume and
@@ -13,13 +13,13 @@ plan files kunj already reads.
 | Part | State |
 | --- | --- |
 | Phase 1: adapter, Claude moved behind it with no change in behaviour | Done |
-| Phase 2: agy plugin, waiting state, resume, first prompt, idle suspend | To do |
-| Phase 3: plan, Overview, skills, handoff | To do |
-| Phase 4: workspace app, default agent | To do |
+| Phase 2: agy plugin, waiting state, resume, first prompt, idle suspend | Done |
+| Phase 3: plan, Overview, skills (kunj's and the user's Claude ones), handoff | Done; `/handoff` run from inside agy was not tried end to end |
+| Phase 4: workspace app, default agent | Done; the app was built and its core tested, its menus not clicked through |
 | Phase 5: containers | To do |
 | Phase 6: waiting on a permission prompt | To do |
 
-## Where it stands
+## Where it stood
 
 `isClaudeCommand()` and `basename === 'claude'` checks in `agent-session.ts`, `commands/agent.ts` and
 `commands/container.ts` switch each feature off for anything else.
@@ -61,9 +61,23 @@ Probed on this Mac on 2026-12-14 with a recording plugin in a scratch workspace.
 - With `-i`, agy ran the prompt, including a shell command, before the folder-trust question was
   answered. The workspace's own hooks were not loaded in that run.
 
-Not checked, so the first task of the phase that needs it: `invocationNum` going back to 0 for each
-prompt in the TUI; a hook's background child (the suspend sleeper) surviving the hook; hook behaviour after
-`/clear`, `/resume` and `/fork`; eager MCP tools; anything in a container.
+Found while building (1.5.30, same day):
+
+- **agy sorts its workspace folders by path and works in the first.** A plugin in `~/.kunj` sorts before
+  most worktrees, so the agent's commands would run in the plugin's folder. See decision 2.
+- Under the workspace's own `.git`, agy asks before it reads a file, and no hook decision
+  (`auto_approve`, `permissionOverrides`) changes that.
+- `--add-dir` needs an absolute path. A link to a skill is not followed, and a `skills.json` in an added
+  folder may not point outside it, so shared skills are copies. Claude's extra frontmatter is accepted.
+- `invocationNum` goes back to 0 for each prompt; a hook's background child survives; a plugin's hooks run
+  in the plugin's folder.
+- `Stop` also has `fullyIdle: false` while only a **background command** runs, when it is the user's turn.
+- agy has its own step list, the undocumented tool `update_steps` (`{ steps: [{ title, status }] }`), and
+  often uses it instead of `set_plan`.
+- Interrupting a turn with Esc fires no hook.
+- In its terminal sandbox `kunj` cannot reach `~/.kunj` or tmux; agy then runs it outside the sandbox.
+
+Not checked: hook behaviour after `/clear`, `/resume` and `/fork`; eager MCP tools; anything in a container.
 
 ## Decisions
 
@@ -74,8 +88,11 @@ prompt in the TUI; a hook's background child (the suspend sleeper) surviving the
    - *Rejected: `~/.gemini/config/plugins/kunj`.* Changes the user's global setup and runs in every agy.
    - *Rejected: `<worktree>/.agents/`.* Dirties the repository and can collide with the team's own files.
    - The cost: the directory joins the agent's workspace, so the agent can see and edit it. kunj therefore
-     points at a copy holding only the plugin, `~/.kunj/agents/antigravity/`, rewritten at every start, never at
-     the installed package.
+     writes one per session holding only the plugin, never pointing at the installed package.
+   - It must sort after the worktree (above). `agyPluginRoot()`: `<git dir>/kunj/zz-agents/<session>` for the
+     worktrees kunj makes; the user's temporary directory (0700, owner checked) for a main checkout, whose
+     `.git` agy protects, and for worktrees elsewhere; with neither, agy runs without the integration and
+     kunj says so. Folders of ended sessions go after 7 days.
 3. **Same files, same readers.** agy's hooks write the existing state, resume and plan files, so
    `worktree list`, `events`, `saved`, `plan` and `overview` need no second code path.
 4. **agy 1.5.22 or newer** for the integration, the first with `rootConversationId`. An older one runs as it
@@ -83,64 +100,39 @@ prompt in the TUI; a hook's background child (the suspend sleeper) surviving the
 5. **Hooks always print an explicit answer and exit 0**: `{"decision":"allow"}` for `PreToolUse`, `{}`
    otherwise, also when kunj's part fails.
 6. **The user's prompts and tool arguments are not recorded.** kunj picks fields out of the payload; it does
-   not append the payload, as the Claude hooks can for their few plan events.
+   not append the payload, as the Claude hooks can for their few plan events. Step titles and a subagent's
+   role are the exceptions: they are what the Overview shows.
+7. **The user's Claude skills are shared** (`agent.shareSkills`, default on): `~/.claude/skills`, then the
+   worktree's `.claude/skills`, copied into the session's plugin. A name agy already has wins, a repository's
+   link that leaves the worktree is not followed, and a skill over 5 MB or 500 files is skipped.
 
 ## The adapter
 
-```ts
-// src/lib/agents/types.ts; no heavy imports (fast path)
-export type AgentKind = 'claude' | 'antigravity';
+`src/lib/agents/`: `types.ts` (the interface), `claude.ts`, `antigravity.ts`, `common.ts`, `index.ts`
+(`adapterFor(command)`, `adapterOf(kind)`). An adapter has `matches()`, `can.teleport`, `planEnv`,
+`prepare()` (agy: check the version, write the plugin), `build()` (the whole command line) and
+`conversationTitle()`. `adapterFor()` returns `null` for any other command, which runs with no integration.
+The errors `prompt-needs-claude` and `teleport-needs-claude` keep their codes.
 
-export interface AgentLaunch {
-  command: string;             // the configured command, flags kept
-  resumeId: string | null;
-  promptFile: string | null;
-  hooks: boolean;              // agent.hooks
-  plan: boolean;               // agent.plan
-  taskList: boolean;           // agent.taskList
-  pluginDir: string | null;
-  where: 'host' | 'container';
-}
-
-export interface AgentAdapter {
-  kind: AgentKind;
-  title: string;                                           // "Claude", "Antigravity"
-  matches(command: string): boolean;                       // basename claude / agy
-  command(config: AgentConfig, where: AgentLaunch['where']): string;
-  can: { state: boolean; resume: boolean; prompt: boolean; plan: boolean; skills: boolean; teleport: boolean };
-  build(launch: AgentLaunch): { command: string; env: Record<string, string> };
-  planEvents(line: unknown): PlanEvent[];                  // a recorded line → the reducer's events
-  conversationTitle(transcript: string): string | null;    // the first prompt, for `saved`
-  auth: { env: string[]; hosts: string[]; hint: string };  // containers
-}
-```
-
-`adapterFor(command)` returns `null` for any other command, which runs as it does now with no
-integration. `claude.ts` takes over `claudeHookSettings()`, the `withAgent*()` builders and
-`conversationTitle()`. The errors `prompt-needs-claude` and `teleport-needs-claude` keep their codes and are
-raised from `can`.
-
-`reducePlan()` splits in two: `planEvents()` per agent turns recorded lines into a small neutral set
-(`start`, `plan`, `subagent-start`, `subagent-tool`, `subagent-stop`, `branch`, `title`), and the reducer
-folds those. A line without `kunj.agent` is Claude's, so existing records still read.
+`reducePlan()` was not split as first designed: agy's hooks write lines in the shapes it already reads
+(`SessionStart`, `SubagentStart`, `SubagentTool`, `SubagentStop`, `TodoWrite`) with `"agent":"antigravity"` in
+`kunj`, so there is one reducer. A line without it is Claude's.
 
 **The session remembers its agent.** A tmux option `@kunj_agent` next to `@kunj_worktree`, and `agent` in
 the resume file. Resuming then starts the CLI the conversation belongs to even when `--agent` is not given.
 
 ## The agy plugin
 
+Written by `antigravity-plugin.ts` at each new start:
+
 ```
-antigravity-plugin/               in the npm package, copied to ~/.kunj/agents/antigravity/
-  .agents/plugins/kunj/
-    plugin.json
-    hooks.json
-    mcp_config.json               node <kunj> agent mcp   (absolute paths, written by kunj)
-    hook.sh                       frequent events: sh only, no node
-    skills/                       from claude-plugin/skills
+<plugin root>/<session>/.agents/plugins/
+  kunj/           plugin.json, hooks.json, hook.sh, mcp_config.json (this kunj, absolute), skills/
+  claude-skills/  the user's and the repository's Claude skills
 ```
 
-Every hook does nothing without `KUNJ_AGENT_STATE`. Frequent events stay in `sh`; those that need JSON
-parsed go to `kunj agent hook <event>` (fast path, like `agent nudge`).
+`hook.sh` does nothing without `KUNJ_AGENT_STATE`. Frequent events stay in `sh`; those that need JSON
+parsed go to `kunj agent hook <event>` (`antigravity-hook.ts`).
 
 | Event | Does | Prints |
 | --- | --- | --- |
@@ -151,19 +143,19 @@ parsed go to `kunj agent hook <event>` (fast path, like `agent nudge`).
 | `PreToolUse` `call_mcp_tool` | parse the call: kunj's `set_plan` from the main conversation, or anything else | `auto_approve`; `deny` from a subagent; `allow` for anything else |
 | `PreToolUse` `invoke_subagent` | keep its role as the next subagent's label | `allow` |
 | `PostToolUse` | state `running` | `{}` |
-| `Stop` | main and `fullyIdle`: state `waiting`, start the idle sleeper; a subagent's: record `subagent-stop` | `{}` |
+| `PreToolUse` `update_steps` | record the steps as a `TodoWrite` list (a subagent's as its own) | `allow` |
+| `Stop` | main: state `waiting` unless a subagent still works (a marker file each); the idle sleeper only when `fullyIdle`; a subagent's: record its end | `{}` |
 
 - The resume id is also saved on `PreInvocation` because `SessionStart` does not fire on a resume.
 - `set_plan` is approved after parsing the JSON in node and comparing server and tool exactly. A text match
   in `sh` could be fooled by another MCP call that carries `"ToolName":"set_plan"` in its arguments.
-- Several hooks can match one tool. If agy's order of precedence between `allow` and `auto_approve` is not
-  what we need, one hook decides everything.
+- Several hooks can match one tool and which wins is not documented, so one hook decides everything.
 - There is no `SessionEnd`. The session counts as ended when its tmux session is gone, as now.
 
 The command kunj builds (`<id>` only on a resume, `-i` only with a prompt file):
 
 ```bash
-agy --add-dir ~/.kunj/agents/antigravity --conversation <id> -i "$(cat <prompt file>)"
+agy --add-dir <plugin root>/<session> --conversation <id> -i "$(cat <prompt file>)"
 ```
 
 ## Waiting on a permission prompt
@@ -171,7 +163,7 @@ agy --add-dir ~/.kunj/agents/antigravity --conversation <id> -i "$(cat <prompt f
 This is the one real gap. `Stop` covers "finished, your turn" and `ask_question` covers questions, but an
 agent stopped at "Allow this command?" would show as running, and that is when the user is most needed.
 
-Until phase 6 the docs say so. Phase 6: `hook.sh` notes the time of a `PreToolUse` and clears it on
+An interrupted turn (Esc) has the same gap. Until phase 6 the docs say so. Phase 6: `hook.sh` notes the time of a `PreToolUse` and clears it on
 `PostToolUse`. When one is open for more than 3 seconds, the existing 5-second agent poll reads that pane
 once with `tmux capture-pane` and looks for agy's prompt. Unknown text means `running`, so a wording change
 in agy loses the signal instead of inventing one. The text patterns live in the adapter with a recorded
@@ -181,7 +173,9 @@ fixture. If agy adds a notification hook, it replaces this.
 
 All additive.
 
-- `agent.default`: `claude` or `antigravity`; empty (the default) keeps running `agent.command`.
+- `agent.default`: `command` (the default, runs `agent.command`), `claude` or `antigravity`.
+- `agent.shareSkills`: default true.
+- `KUNJ_AGENT_KIND` in the session, so `/handoff` starts the same kind of agent unless the user names one.
 - `container.antigravityCommand`: default `agy --dangerously-skip-permissions`, as Claude's is in a container.
 - `agent.hooks`, `agent.plan`, `agent.taskList` and `agent.suspendAfterMinutes` apply to both; their
   descriptions stop saying "Claude".

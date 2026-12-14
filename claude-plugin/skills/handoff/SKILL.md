@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Hand off the work being discussed to a new agent in a new kunj worktree - creates the worktree right away without investigating first, writes a brief that is the task plus only what this conversation holds that the new agent needs, starts a Claude agent there with the brief as its first prompt, and the Kunj Workspace app switches to it. With --teleport <session> it instead continues a Claude Code web session (claude --teleport) in a new worktree, with no brief. Use when the user says /handoff, "hand this off", "start that in a new worktree", asks for a new agent to pick up the research or plan just discussed, or gives /handoff a --teleport session id.
+description: Hand off the work being discussed to a new agent in a new kunj worktree - creates the worktree right away without investigating first, writes a brief that is the task plus only what this conversation holds that the new agent needs, starts an agent there (Claude or Antigravity) with the brief as its first prompt, and the Kunj Workspace app switches to it. With --teleport <session> it instead continues a Claude Code web session (claude --teleport) in a new worktree, with no brief. Use when the user says /handoff, "hand this off", "start that in a new worktree", asks for a new agent to pick up the research or plan just discussed, or gives /handoff a --teleport session id.
 ---
 
 # Hand off to a new worktree
@@ -80,9 +80,13 @@ Run from inside the repository:
 
 ```bash
 kunj worktree add -c <branch> --json
-kunj agent start <branch> --session handoff --detach --open-in-app --prompt-file <brief> --json
+kunj agent start <branch> --agent "${KUNJ_AGENT_KIND:-claude}" --session handoff --detach --open-in-app --prompt-file <brief> --json
 ```
 
+- The new agent is of the kind you are (`$KUNJ_AGENT_KIND`). When the user names one ("hand this to
+  antigravity", "let claude do it"), pass `--agent antigravity` or `--agent claude` instead.
+- When your shell is sandboxed, both commands need to run outside the sandbox: they write to `~/.kunj`
+  and talk to tmux.
 - If `worktree add` fails, stop and report kunj's message; do not start an agent.
 - If `agent start` says `started: false`, a `handoff` session already runs there: retry with
   `--session handoff-2` (then `-3`, …).
@@ -93,7 +97,7 @@ kunj agent start <branch> --session handoff --detach --open-in-app --prompt-file
 Tell the user, briefly:
 
 - the branch and the worktree path (`worktree` in the JSON),
-- that the agent has started, and that the Kunj Workspace app opens its tab (if the app is running),
+- that the agent has started, and which one when it is not the kind you are, and that the Kunj Workspace app opens its tab (if the app is running),
 - how to attach from a terminal:
   ```bash
   kunj agent <branch> --session <id>

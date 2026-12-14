@@ -116,7 +116,7 @@ export function planTitleText(plan: AgentPlanItemJson): string {
  * agent two · feat/…" (an indented lane has less room than a root one).
  */
 export function planPlace(plan: AgentPlanItemJson, child: boolean): string {
-  const extra = plan.id ? ` · agent ${plan.id}` : '';
+  const extra = `${plan.agent === 'antigravity' ? ' · Antigravity' : ''}${plan.id ? ` · agent ${plan.id}` : ''}`;
   return child ? `handoff${extra} · ${plan.branch}` : `${plan.branch} · ${plan.container ? 'container' : 'worktree'}${extra}`;
 }
 
@@ -236,6 +236,7 @@ export function markerDetail(marker: AgentPlanMarkerJson, now: number): string[]
 export function laneDetail(plan: AgentPlanItemJson, parent: AgentPlanItemJson | null, now: number): string[] {
   const lines = [`Branch: ${plan.branch}`];
   lines.push(plan.container ? `Container: ${plan.container}` : `Worktree: ${plan.worktree}`);
+  if (plan.agent) lines.push(`Runs: ${plan.agent === 'antigravity' ? 'Antigravity' : 'Claude'}`);
   if (plan.id) lines.push(`Agent: ${plan.id}`);
   lines.push(`Session: ${plan.session}`);
   lines.push(planStatus(plan));
@@ -467,6 +468,7 @@ export function layoutFamily(family: OverviewFamily, m: OverviewMetrics = OVERVI
     lanes.push({
       session: plan.session, id: plan.id, branch: plan.branch, worktree: plan.worktree,
       ...(plan.container ? { container: plan.container } : {}),
+      ...(plan.agent ? { agent: plan.agent } : {}),
       title: planTitleText(plan), place: planPlace(plan, lane.parent !== null), status: planStatus(plan), waiting: isWaiting(plan),
       child: lane.parent !== null, top, height, y, stops, ...(line ? { line } : {}), loops, markers, ...(elbow ? { elbow } : {}), labelBeside,
       ...(plan.running === false ? { ended: true } : {}),

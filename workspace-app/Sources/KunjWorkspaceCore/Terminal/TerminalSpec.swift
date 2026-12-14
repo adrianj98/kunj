@@ -18,7 +18,7 @@ public struct TerminalSpec: Equatable, Sendable {
     /// A shell tab's tmux session id (`kunj worktree shell|ct shell --session`): saved with the tab
     /// so a relaunch reattaches it, and ended (`--kill`) when the tab is closed.
     public var session: String?
-    /// An agent tab's `kunj agent --agent` name (`antigravity`); nil for the default agent.
+    /// An agent tab's `kunj agent --agent` name (`claude`, `antigravity`); nil for the default agent.
     public var agent: String?
 
     public init(executable: String, arguments: [String], cwd: String, environment: [String: String],
@@ -34,15 +34,23 @@ public struct TerminalSpec: Equatable, Sendable {
     }
 }
 
-/// The agents an agent tab can run besides the default (`agent.command`): `kunj agent --agent <name>`.
+/// The agents an agent tab can name instead of the default (`agent.default`, `agent.command`):
+/// `kunj agent --agent <name>`.
 public enum AgentChoice: String, CaseIterable, Sendable {
-    case antigravity
+    case claude, antigravity
 
     /// The tab's title and the menu's name.
     public var title: String {
         switch self {
+        case .claude: return "claude"
         case .antigravity: return "antigravity"
         }
+    }
+
+    /// What a tab of a session kunj already runs or saved is marked with: an agent that is not
+    /// Claude. A Claude one stays a plain "agent" tab, as every tab was before there was a second kind.
+    public static func mark(_ kunjAgent: String?) -> AgentChoice? {
+        kunjAgent == AgentChoice.antigravity.rawValue ? .antigravity : nil
     }
 }
 
@@ -169,6 +177,12 @@ public func exitCode(waitStatus: Int32) -> Int32 {
     return signal == 0 ? (waitStatus >> 8) & 0xff : 128 + signal
 }
 
+/// The agent kunj says runs in the tab's session, for a tab that does not name one: the default agent
+/// (`agent.default` may be Antigravity), a handed-off one. nil: nothing to mark.
+public func listedAgent(session: String?, in env: Environment) -> AgentChoice? {
+    AgentChoice.mark(env.agentSessions?.first { $0.id == session }?.agent)
+}
+
 /// The tab bar's dot for a tab: a live agent tab is amber while its environment waits for input,
 /// green otherwise; a live action tab (a long kunj command) is green; anything else has none.
 public func tabDot(kind: TabKind, running: Bool, agent: AgentActivity) -> DotColor? {
@@ -182,7 +196,7 @@ public func tabDot(kind: TabKind, running: Bool, agent: AgentActivity) -> DotCol
 
 /// What quitting does with the tabs' tmux sessions: leave them running (they reattach when the
 /// app opens again), or end them (their tabs come back suspended; Resume Session starts them again,
-/// agents in their saved Claude conversation).
+/// agents in their saved conversation).
 public enum QuitSessionsChoice: Equatable, Sendable {
     case leaveRunning, closeAll, cancel
 
@@ -197,7 +211,7 @@ public enum QuitSessionsChoice: Equatable, Sendable {
 
     public static func detail(secondsLeft: Int) -> String {
         "Running sessions reattach when you open Kunj Workspace again. Closed ones come back suspended: "
-            + "Resume Session in the sidebar starts them again, agents in their Claude conversation."
+            + "Resume Session in the sidebar starts them again, agents in their conversation."
             + "\n\nLeaving them running in \(secondsLeft) s."
     }
 }

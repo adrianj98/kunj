@@ -11,7 +11,8 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { containerNames } from './container/names';
 import { kunjSelf, loginShell, shQuote, type AgentHookState } from './agents/common';
-import { conversationTitle, isClaudeCommand } from './agents/claude';
+import { isClaudeCommand } from './agents/claude';
+import { adapterOf, type AgentKind } from './agents';
 
 // What was here before each agent got its own module (src/lib/agents/)
 export { IDLE_SUSPEND_HOOK, TASK_LIST_PROMPT, kunjSelf, loginShell, shQuote, type AgentHookState } from './agents/common';
@@ -124,6 +125,8 @@ export interface TaggedTmuxSession {
   worktree: string;
   /** @kunj_open (SESSION_OPEN_OPTION); '' when unset */
   open?: string;
+  /** @kunj_agent (SESSION_AGENT_OPTION); absent when unset (an earlier kunj, or a command kunj has no adapter for) */
+  agent?: AgentKind;
 }
 
 // readTmuxSessions with each session's worktree tag, in the same one call. The fields are separated by
@@ -131,7 +134,7 @@ export interface TaggedTmuxSession {
 export async function readTaggedTmuxSessions(): Promise<TaggedTmuxSession[] | 'missing' | 'failed'> {
   try {
     // -u: outside a UTF-8 locale tmux prints the tabs between the fields as underscores
-    const { stdout } = await execFileAsync('tmux', ['-u', 'list-sessions', '-F', `#{session_name}\t#{${SESSION_WORKTREE_OPTION}}\t#{${SESSION_OPEN_OPTION}}`]);
+    const { stdout } = await execFileAsync('tmux', ['-u', 'list-sessions', '-F', `#{session_name}\t#{${SESSION_WORKTREE_OPTION}}\t#{${SESSION_OPEN_OPTION}}\t#{${SESSION_AGENT_OPTION}}`]);
     return stdout.split('\n').filter(l => l.trim()).map(parseTaggedSessionLine);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
@@ -140,20 +143,26 @@ export async function readTaggedTmuxSessions(): Promise<TaggedTmuxSession[] | 'm
   }
 }
 
-// `name<TAB>worktree<TAB>open` (a session name has no tab); a worktree path may hold one, so the
-// open flag is the last field only when it is `app` or empty
+// `name<TAB>worktree<TAB>open<TAB>agent` (a session name has no tab); a worktree path may hold one, so
+// the last fields are the agent and the open flag only when they hold a value those can have
 export function parseTaggedSessionLine(line: string): TaggedTmuxSession {
   const tab = line.indexOf('\t');
   if (tab === -1) return { name: line.trim(), worktree: '' };
   const name = line.slice(0, tab);
   let rest = line.slice(tab + 1);
   let open = '';
+  let agent: AgentKind | undefined;
+  const end = rest.lastIndexOf('\t');
+  if (end !== -1 && /^(claude|antigravity)?$/.test(rest.slice(end + 1).trim())) {
+    agent = (rest.slice(end + 1).trim() || undefined) as AgentKind | undefined;
+    rest = rest.slice(0, end);
+  }
   const last = rest.lastIndexOf('\t');
   if (last !== -1 && /^(app)?$/.test(rest.slice(last + 1).trim())) {
     open = rest.slice(last + 1).trim();
     rest = rest.slice(0, last);
   }
-  return { name, worktree: rest.trim(), open };
+  return { name, worktree: rest.trim(), open, ...(agent ? { agent } : {}) };
 }
 
 // The `--session` id of a kunj agent session name, null for a default one, undefined when not an agent
@@ -177,16 +186,17 @@ function sameWorktree(a: string, b: string): boolean {
 // A worktree's agent sessions: a tagged one by its tag, so one started before the worktree checked
 // out another branch is still found (and one tagged with another worktree never is, even when its
 // name is this branch's); an untagged one (started before the tag existed) by name.
-export function worktreeAgentSessions(sessions: TaggedTmuxSession[], base: string, worktree: string): Array<{ session: string; id: string | null }> {
-  return sessions.flatMap(({ name, worktree: tag }) => {
+export function worktreeAgentSessions(sessions: TaggedTmuxSession[], base: string, worktree: string): Array<{ session: string; id: string | null; agent?: AgentKind }> {
+  return sessions.flatMap(({ name, worktree: tag, agent: kind }) => {
+    const agent = kind ? { agent: kind } : {};
     if (!tag) {
       const id = agentSessionId(name, base);
-      return id === undefined ? [] : [{ session: name, id }];
+      return id === undefined ? [] : [{ session: name, id, ...agent }];
     }
     if (!sameWorktree(tag, worktree)) return [];
     const withId = AGENT_WITH_ID.exec(name);
-    if (withId) return [{ session: name, id: withId[1] }];
-    return AGENT_DEFAULT.test(name) ? [{ session: name, id: null }] : [];
+    if (withId) return [{ session: name, id: withId[1], ...agent }];
+    return AGENT_DEFAULT.test(name) ? [{ session: name, id: null, ...agent }] : [];
   });
 }
 
@@ -233,10 +243,12 @@ export function agentRunning(sessions: string[] | null, name: string): boolean |
 // `worktree` tags a host session with the user option @kunj_worktree (SESSION_WORKTREE_OPTION), so
 // `kunj sessions` finds its worktree whatever branch it has checked out since.
 // `detach` starts the session without attaching (`-d` for `-A`: the caller made sure it does not run);
+// `agent` sets @kunj_agent (SESSION_AGENT_OPTION), for a new session only: a reattach does not know it.
 // `openInApp` sets @kunj_open (SESSION_OPEN_OPTION) so the workspace app opens a tab for it.
-export function agentArgv(name: string, cwd: string, command: string | string[], env: Record<string, string>, opts: { status?: boolean; worktree?: string; detach?: boolean; openInApp?: boolean; container?: boolean } = {}): string[] {
+export function agentArgv(name: string, cwd: string, command: string | string[], env: Record<string, string>, opts: { status?: boolean; worktree?: string; detach?: boolean; openInApp?: boolean; agent?: AgentKind; container?: boolean } = {}): string[] {
   const vars = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
   const tag = [
+    ...(opts.agent ? [';', 'set-option', '-t', name, SESSION_AGENT_OPTION, opts.agent] : []),
     ...(opts.worktree ? [';', 'set-option', '-t', name, SESSION_WORKTREE_OPTION, opts.worktree] : []),
     ...(opts.openInApp ? [';', 'set-option', '-t', name, SESSION_OPEN_OPTION, 'app'] : []),
   ];
@@ -264,6 +276,8 @@ export function inDirectory(cwd: string, command: string | string[]): string[] {
 export const SESSION_WORKTREE_OPTION = '@kunj_worktree';
 // `app` on a session `kunj agent start --open-in-app` made: the workspace app opens and focuses it
 export const SESSION_OPEN_OPTION = '@kunj_open';
+// Which agent CLI a session was started with (AgentKind)
+export const SESSION_AGENT_OPTION = '@kunj_agent';
 
 // A login shell in the session (no KUNJ_* variables: it is not an agent)
 export function shellArgv(name: string, cwd: string, shell: string, opts: { status?: boolean; worktree?: string } = {}): string[] {
@@ -381,7 +395,21 @@ export function readAgentResume(file: string): string | null {
   }
 }
 
+// Whose conversation it is: Claude's hook saves its input as it is, without an `agent`
+export function savedAgentKind(saved: unknown): AgentKind {
+  return (saved as { agent?: unknown } | null)?.agent === 'antigravity' ? 'antigravity' : 'claude';
+}
+
+export function readAgentResumeKind(file: string): AgentKind {
+  try {
+    return savedAgentKind(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch {
+    return 'claude';
+  }
+}
+
 export interface SavedAgent {
+  agent: AgentKind;
   session: string;
   id: string | null;
   conversation: string;
@@ -419,7 +447,8 @@ export function savedAgents(kunjDir: string, base: string, running: string[] | n
       continue;
     }
     const suspended = fs.existsSync(agentSuspendedFile(agentStateFile(kunjDir, session)));
-    items.push({ session, id, conversation, savedAt: mtime.toISOString(), title: conversationTitle(saved?.transcript_path), ...(suspended ? { suspended } : {}) });
+    const agent = savedAgentKind(saved);
+    items.push({ session, id, agent, conversation, savedAt: mtime.toISOString(), title: adapterOf(agent).conversationTitle(saved?.transcript_path), ...(suspended ? { suspended } : {}) });
   }
   return items.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
@@ -503,18 +532,32 @@ export async function teleportOutcome(session: string, worktree: string, placeho
   }
 }
 
+/**
+ * What an ended session's hooks left next to its state file (a subagent that was still working, a state
+ * from before a crash): a new start must not read it. Not `.suspended`, which the start consumes.
+ */
+export function clearAgentState(stateFile: string): void {
+  const name = path.basename(stateFile);
+  let files: string[];
+  try { files = fs.readdirSync(path.dirname(stateFile)); } catch { return; }
+  for (const f of files) {
+    if (f !== name && f !== `${name}.held` && f !== `${name}.wait` && !f.startsWith(`${name}.sub.`)) continue;
+    try { fs.unlinkSync(path.join(path.dirname(stateFile), f)); } catch { /* gone */ }
+  }
+}
+
 /** Marks a session ended by IDLE_SUSPEND_HOOK; its next start resumes. */
 export function agentSuspendedFile(stateFile: string): string {
   return `${stateFile}.suspended`;
 }
 
-// The agents `kunj agent --agent <name>` knows. No name: agent.command. claude: agent.command when it
+// The agents `kunj agent --agent <name>` knows. No name: agent.default, else agent.command. claude: agent.command when it
 // runs claude (keeping its flags), else plain claude. antigravity: agent.antigravityCommand (agy).
 export const AGENT_NAMES = ['claude', 'antigravity'] as const;
 
-export function agentCommand(name: string | undefined, agent: { command?: string; antigravityCommand?: string } | undefined): string {
+export function agentCommand(name: string | undefined, agent: { command?: string; antigravityCommand?: string; default?: string } | undefined): string {
   const configured = agent?.command?.trim() || 'claude';
-  if (name === undefined) return configured;
+  if (name === undefined) return agent?.default && agent.default !== 'command' ? agentCommand(agent.default, { ...agent, default: undefined }) : configured;
   if (name === 'claude') return isClaudeCommand(configured) ? configured : 'claude';
   if (name === 'antigravity') return agent?.antigravityCommand?.trim() || 'agy';
   throw new AgentError('unknown-agent', `Unknown agent ${JSON.stringify(name)}. --agent takes ${AGENT_NAMES.join(' or ')}.`);

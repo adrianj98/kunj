@@ -23,23 +23,42 @@ kunj agent stop fix/login
 `start` is the default action, so `kunj agent fix/login` starts (or reattaches). `status` says
 whether the session exists and `stop` kills it. All three take `--json`.
 
-The command is `agent.command` (default `claude`); `--command <cmd>` overrides it for one run. The
+The command is `agent.command` (default `claude`; see [Antigravity](#antigravity) for the other agent); `--command <cmd>` overrides it for one run. The
 agent starts in the worktree's directory with `KUNJ_BRANCH`, `KUNJ_REPO` and `KUNJ_WORKTREE` set.
 `kunj agent` needs a terminal, and works from inside a tmux pane too.
 
 ## Antigravity
 
-`--agent antigravity` runs the [Antigravity CLI](https://antigravity.google/) (`agy`) instead of
-`agent.command`; `agent.antigravityCommand` (default `agy`) sets its command and flags.
-`--agent claude` runs Claude Code (`agent.command` when that runs claude, else `claude`).
-`--command` wins over both.
+`--agent antigravity` runs the [Antigravity CLI](https://antigravity.google/) (`agy`);
+`agent.antigravityCommand` (default `agy`) sets its command and flags. `--agent claude` runs Claude
+Code (`agent.command` when that runs claude, else `claude`). `--command` wins over both. To run
+Antigravity without naming it, set `agent.default`:
 
 ```bash
 kunj agent fix/login --agent antigravity --session gemini
+kunj config --set agent.default=antigravity --global
 ```
 
-Only Claude Code tells kunj when it waits for input, so an Antigravity agent shows as running while
-its session lives, never as waiting. `kunj ct agent` runs only `container.agentCommand`.
+An Antigravity agent reports when it is your turn, resumes its conversation (`--resume`), takes a first
+prompt (`--prompt-file`), suspends when idle and shows its plan, as a Claude one does. A saved
+conversation always continues in the agent it was had with. It needs agy 1.5.22 or newer; an older one
+runs without these, and kunj says so.
+
+**Skills are shared.** Each new session gets kunj's `/handoff` and `/blueprint`, and copies of your
+Claude Code skills: `~/.claude/skills` and the worktree's `.claude/skills`. A skill agy already has
+under the same name wins. Parts of a skill that only Claude Code understands (`$ARGUMENTS`, commands
+run with `` !`…` ``) reach agy as plain text. Set `agent.shareSkills` to `false` to share none.
+
+kunj changes nothing in `~/.gemini` or your repository's files: the hooks and skills are in a folder
+made for the session, under the repository's git directory or your temporary directory. agy lists that
+folder as part of its workspace.
+
+What differs from Claude Code:
+
+- While agy asks for **permission**, or after you **interrupt** it with Esc, it still shows as running:
+  it tells its hooks nothing then.
+- With a first prompt (a handoff), agy starts working **before** it asks whether you trust the folder.
+- `--teleport` is Claude only, and `kunj ct agent` runs only `container.agentCommand`.
 
 ## Secrets
 
@@ -117,12 +136,12 @@ because tmux treats those as target separators. An agent started with `--session
 
 `session` is the default agent's session. `running` is true when any of the worktree's agents runs,
 and `state` is `waiting` when any of them waits for you. `sessions` lists the running ones (`id` is
-null for the default agent). `running` is `null`, and `sessions` absent, when tmux is not installed. The listing asks tmux once, not once per worktree,
+null for the default agent), each with its `agent` (`claude` or `antigravity`) when kunj knows it. `running` is `null`, and `sessions` absent, when tmux is not installed. The listing asks tmux once, not once per worktree,
 and skips it with `--no-status`.
 
 ## Where an agent is in its plan
 
-A Claude agent keeps a task list while it works. kunj records it, so you can see which step each
+A Claude or Antigravity agent keeps a list of steps while it works. kunj records it, so you can see which step each
 agent is on without opening its terminal:
 
 ```bash
@@ -150,8 +169,7 @@ started, that parent and the step it was on.
 
 The steps are the agent's own task list, so a short job may show none. To record it, kunj turns
 Claude Code's task tools on for the agent, which newer models do not have by default. Set
-`agent.plan` to `false` to leave the agent as Claude Code starts it; nothing is recorded then.
-Only Claude agents are recorded.
+`agent.plan` to `false` to leave the agent as it is; nothing is recorded then.
 
 ## Setting
 

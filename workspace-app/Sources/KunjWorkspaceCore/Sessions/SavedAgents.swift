@@ -1,7 +1,7 @@
 import Foundation
 
 // Resume Agent…: `kunj agent saved <branch> --json` (AgentSavedJson in src/lib/json-types.ts) lists
-// the Claude conversations of a worktree's agent sessions that no longer run (a closed tab, an
+// the conversations of a worktree's agent sessions that no longer run (a closed tab, an
 // ended session, a reboot); picking one opens an agent tab with `--session <id> --resume`.
 
 public struct SavedAgentsJson: Decodable, Equatable, Sendable {
@@ -15,14 +15,17 @@ public struct SavedAgent: Decodable, Equatable, Sendable {
     public var session: String
     /// Its `--session <id>`; nil for the worktree's default agent session
     public var id: String?
-    /// Claude Code's session id
+    /// `claude` or `antigravity`; nil from a kunj that saved only Claude's
+    public var agent: String?
+    /// The agent's own id for the conversation
     public var conversation: String
     /// ISO 8601
     public var savedAt: String
     /// The first prompt, shortened; nil when the conversation has none yet
     public var title: String?
 
-    public init(session: String, id: String?, conversation: String, savedAt: String, title: String?) {
+    public init(session: String, id: String?, conversation: String, savedAt: String, title: String?, agent: String? = nil) {
+        self.agent = agent
         self.session = session
         self.id = id
         self.conversation = conversation
@@ -49,15 +52,15 @@ public func forgetSavedAgentsArguments(_ env: Environment) -> [String]? {
     return ["agent", "forget", env.branch, "--all"]
 }
 
-/// The menu line: the first prompt (or "New conversation") and how long ago it was saved.
+/// The menu line: the first prompt (or "New conversation"), the agent when it is not Claude, and how
+/// long ago it was saved.
 public func savedAgentTitle(_ item: SavedAgent, now: Date = Date()) -> String {
-    let title = item.title ?? "New conversation"
+    let title = (item.title ?? "New conversation") + (AgentChoice.mark(item.agent) == nil ? "" : "  ·  Antigravity")
     guard let date = parseDate(item.savedAt) else { return title }
     return "\(title)  ·  \(relativeTime(date, now: now))"
 }
 
-/// Whether an agent tab's conversation can be resumed: a worktree agent of the default agent
-/// command (`kunj agent …`, not `ct agent` nor `--agent antigravity`).
+/// Whether an agent tab's conversation can be resumed: a worktree agent (`kunj agent …`, not `ct agent`).
 public func canResumeAgent(_ spec: TerminalSpec) -> Bool {
-    spec.agent == nil && spec.arguments.contains("agent") && !spec.arguments.contains("ct")
+    spec.arguments.contains("agent") && !spec.arguments.contains("ct")
 }

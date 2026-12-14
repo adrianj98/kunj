@@ -500,6 +500,17 @@ final class TabRegistry {
         }
     }
 
+    /// Marks the agent tabs whose session kunj now lists as another agent than Claude (the default
+    /// agent may be one), so the tab says so and is saved with it.
+    func nameAgents(_ environments: [Environment]) {
+        let byId = Dictionary(environments.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for tab in allTerminals where tab.kind == .agent && tab.spec?.agent == nil {
+            guard let env = byId[tab.envId], let agent = listedAgent(session: tab.spec?.session, in: env) else { continue }
+            tab.name(agent)
+            onChange?(tab.envId)
+        }
+    }
+
     /// A shell that exits 0 (`exit`) and an action whose spec says so close themselves; any other
     /// tab stays, with the exit status printed, so its output can be read.
     private func exited(_ tab: TerminalTab) {

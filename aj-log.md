@@ -2,6 +2,19 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-14 — Antigravity as a full agent (phases 1–4)
+
+Why: you wanted Antigravity to be a first-class agent like Claude, and to share your skills with it.
+- One adapter per agent CLI (`src/lib/agents/`); Claude's command lines are unchanged (checked against recorded ones).
+- agy: kunj writes a plugin per session (hooks, `set_plan`, skills) that fills the same state, resume and plan
+  files, so waiting, `--resume`, first prompt, idle suspend, plan and Overview work. It sits where it sorts after
+  the worktree, because agy works in the first of its folders by path.
+- Your Claude skills (`~/.claude/skills`, the repo's `.claude/skills`) are copied into each agy session;
+  `agent.shareSkills: false` turns that off.
+- `agent.default` picks the agent when none is named; teleport always runs Claude. `/handoff` starts the same kind.
+- Workspace app: Claude Agent and Antigravity Agent items, Antigravity tabs resume, Resume Agent… names the agent.
+- Not yet: containers, and "waiting" while agy asks for permission or after Esc.
+
 ## 2026-12-11 — Multi-select worktrees in the workspace app
 
 Why: you wanted to select several worktrees and act on them at once (delete, suspend, …).

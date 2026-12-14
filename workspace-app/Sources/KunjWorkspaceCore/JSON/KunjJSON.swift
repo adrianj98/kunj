@@ -136,11 +136,14 @@ public struct AgentSessionInfo: Decodable, Equatable, Sendable {
     public var session: String
     public var id: String?
     public var state: String?
+    /// `claude` or `antigravity`; nil when kunj does not know
+    public var agent: String?
 
-    public init(session: String, id: String?, state: String? = nil) {
+    public init(session: String, id: String?, state: String? = nil, agent: String? = nil) {
         self.session = session
         self.id = id
         self.state = state
+        self.agent = agent
     }
 }
 

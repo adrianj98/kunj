@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-14 (Antigravity as a full agent)
+* `features/worktree-agents.md`: adapters per agent; state, resume, first prompt, plan, idle suspend, handoff and shared Claude skills for Antigravity; `agent.default`.
+
 ## 2026-12-14 (Antigravity design)
 * `features/worktree-agents.md`: points at the design for Antigravity as a first-class agent (nothing built yet).
 

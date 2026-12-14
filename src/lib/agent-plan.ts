@@ -1,14 +1,16 @@
-// Where an agent is in its plan, from what its Claude Code hooks recorded.
+// Where an agent is in its plan, from what its hooks recorded.
 //
 // kunj's plan hooks (claudeHookSettings() in agent-session.ts) append one JSON line per event to
 // the file named by KUNJ_AGENT_PLAN: `{"kunj":{"t":<unix s>,"branch":"<b>"},"hook":<hook input>}`.
 // The hooks stay a single printf; everything about Claude Code's shapes is here, in reducePlan(),
 // which is pure. Shapes recorded from Claude Code 2.1.330 (src/lib/__tests__/fixtures/).
+// The Antigravity CLI's hooks (agents/antigravity-hook.ts and its hook.sh) write lines of the same shapes
+// with `"agent":"antigravity"` in `kunj`, so there is one reducer.
 // Spec: docs/specs/agent-overview.md.
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { AgentPlanMarkerJson, AgentPlanStepJson, AgentPlanSubagentJson } from './json-types';
+import type { AgentKind, AgentPlanMarkerJson, AgentPlanStepJson, AgentPlanSubagentJson } from './json-types';
 
 export const CONTAINER_AGENT_PLAN_FILE = '/tmp/kunj-agent-plan';
 
@@ -104,8 +106,10 @@ export interface ReducedPlan {
   updatedAt: string | null;
   /** The branch on the last line that had one */
   branch: string | null;
-  /** Claude's transcript, for a title when there was no plan mode */
+  /** The agent's transcript, for a title when there was no plan mode */
   transcript: string | null;
+  /** The agent that wrote the last line that names one; Claude's hooks do not */
+  agent?: AgentKind;
 }
 
 interface Task extends AgentPlanStepJson {
@@ -169,6 +173,7 @@ export function reducePlan(text: string, worktrees: string[] = []): ReducedPlan 
   let updatedAt: string | null = null;
   let branch: string | null = null;
   let transcript: string | null = null;
+  let kind: AgentKind | undefined;
 
   // the finished steps of earlier conversations in this session (after /clear or a fresh start),
   // in front of the current ones: the record keeps the agent's history
@@ -217,6 +222,9 @@ export function reducePlan(text: string, worktrees: string[] = []): ReducedPlan 
     const hook = line.hook;
     if (!hook || typeof hook !== 'object') continue;
     transcript = str(hook.transcript_path) ?? transcript;
+    if (meta.agent === 'antigravity') kind = 'antigravity';
+    // a session id used again for the other agent: Claude's SessionStart names none
+    else if (hook.hook_event_name === 'SessionStart') kind = undefined;
     const agent = str(hook.agent_id) ?? null;
     const event = hook.hook_event_name;
     const input = hook.tool_input && typeof hook.tool_input === 'object' ? hook.tool_input : {};
@@ -320,7 +328,7 @@ export function reducePlan(text: string, worktrees: string[] = []): ReducedPlan 
   const all = order.map(id => tasks.get(id)!);
   const steps = [...history, ...all.filter(t => t.owner === null)].map(clean);
   for (const sub of subagents.values()) sub.steps = all.filter(t => t.owner === sub.id).map(clean);
-  return { title, steps, current: currentStep(steps), markers, subagents: [...subagents.values()], ...(parent ? { parent } : {}), updatedAt, branch, transcript };
+  return { title, steps, current: currentStep(steps), markers, subagents: [...subagents.values()], ...(parent ? { parent } : {}), updatedAt, branch, transcript, ...(kind ? { agent: kind } : {}) };
 }
 
 // The recorded session names of a repository (the files of its agent-plan directory)

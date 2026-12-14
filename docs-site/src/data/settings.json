@@ -1703,6 +1703,22 @@
     "sensitive": false
   },
   {
+    "key": "agent.default",
+    "type": "enum",
+    "category": "agent",
+    "default": "command",
+    "description": "The agent `kunj agent` runs when none is named: claude, antigravity, or command (whatever agent.command is)",
+    "detailedDescription": null,
+    "options": [
+      "command",
+      "claude",
+      "antigravity"
+    ],
+    "examples": null,
+    "relatedSettings": null,
+    "sensitive": false
+  },
+  {
     "key": "agent.antigravityCommand",
     "type": "string",
     "category": "agent",
@@ -1714,6 +1730,18 @@
       "agy",
       "agy --dangerously-skip-permissions"
     ],
+    "relatedSettings": null,
+    "sensitive": false
+  },
+  {
+    "key": "agent.shareSkills",
+    "type": "boolean",
+    "category": "agent",
+    "default": true,
+    "description": "Give Antigravity agents your Claude Code skills (~/.claude/skills and the worktree's .claude/skills), copied for each new session",
+    "detailedDescription": null,
+    "options": null,
+    "examples": null,
     "relatedSettings": null,
     "sensitive": false
   },
@@ -1746,7 +1774,7 @@
     "type": "boolean",
     "category": "agent",
     "default": true,
-    "description": "Record where a Claude agent is in its plan (its task list, subagents, branch changes) for `kunj agent plan` and the workspace app's Overview; turns Claude Code's task tools on for the agent (CLAUDE_CODE_ENABLE_TODO_TOOLS). Needs agent.hooks",
+    "description": "Record where an agent is in its plan (its task list, subagents, branch changes) for `kunj agent plan` and the workspace app's Overview; turns Claude Code's task tools on for a Claude agent (CLAUDE_CODE_ENABLE_TODO_TOOLS). Needs agent.hooks",
     "detailedDescription": null,
     "options": null,
     "examples": null,
@@ -1758,7 +1786,7 @@
     "type": "boolean",
     "category": "agent",
     "default": true,
-    "description": "Ask every Claude agent kunj starts to keep a task list (--append-system-prompt), so the Overview and `kunj agent plan` have its steps. Needs agent.plan",
+    "description": "Ask every Claude and Antigravity agent kunj starts to show its plan as steps, so the Overview and `kunj agent plan` have its steps. Needs agent.plan",
     "detailedDescription": null,
     "options": null,
     "examples": null,
@@ -1770,7 +1798,7 @@
     "type": "number",
     "category": "agent",
     "default": 60,
-    "description": "End a Claude agent's tmux session after it has waited this many minutes for input; its next `kunj agent start` (the workspace app reopening its tab) resumes the conversation. 0 turns it off. Needs agent.hooks",
+    "description": "End a Claude or Antigravity agent's tmux session after it has waited this many minutes for input; its next `kunj agent start` (the workspace app reopening its tab) resumes the conversation. 0 turns it off. Needs agent.hooks",
     "detailedDescription": null,
     "options": null,
     "examples": null,
@@ -1782,7 +1810,7 @@
     "type": "boolean",
     "category": "agent",
     "default": true,
-    "description": "Pass Claude Code hooks to the agent that report when it waits for input (agent.state in worktree list and ct list)",
+    "description": "Give the agent (Claude Code, Antigravity) hooks that report when it waits for input (agent.state in worktree list and ct list)",
     "detailedDescription": null,
     "options": null,
     "examples": null,

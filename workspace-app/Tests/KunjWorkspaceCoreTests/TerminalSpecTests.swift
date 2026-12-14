@@ -99,6 +99,19 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
         }
     }
 
+    /// A tab that names no agent is marked with what kunj lists for its session, unless that is Claude
+    @Test func listedAgentOfATab() throws {
+        var env = testWorktree()
+        env.agentSessions = [AgentSessionInfo(session: "s", id: nil, agent: "claude"),
+                             AgentSessionInfo(session: "s-a-1", id: "1", agent: "antigravity"),
+                             AgentSessionInfo(session: "s-a-2", id: "2")]
+        #expect(listedAgent(session: nil, in: env) == nil)
+        #expect(listedAgent(session: "1", in: env) == .antigravity)
+        #expect(listedAgent(session: "2", in: env) == nil)
+        #expect(listedAgent(session: "3", in: env) == nil)
+        #expect(try spec(testWorktree(), .agent, agent: .claude).arguments == ["kunj", "agent", "feature/x", "--agent", "claude"])
+    }
+
     /// Each agent tab has its own session, so an environment can run many agents; an agent tab
     /// restored from before sessions (no id) attaches to the default one
     @Test func agentSessions() throws {

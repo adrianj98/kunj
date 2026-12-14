@@ -325,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keeper.listed(store.repos)
             self.windowController.render(repos: store.repos)
             self.runner.listed(store.repos)
+            self.windowController.terminalColumn.registry.nameAgents(store.repos.flatMap(\.environments))
             self.windowController.showListingError(store.lastError?.message)
             // a selected environment that could not restore its tabs (stopped) may now
             keeper.selected(self.windowController.selectedEnvironment)
@@ -595,6 +596,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openShell(_ sender: Any?) { openTab(.shell) }
     @objc func openAgent(_ sender: Any?) { openTab(.agent) }
+    @objc func openClaudeAgent(_ sender: Any?) { openTab(.agent, agent: .claude) }
     @objc func openAntigravityAgent(_ sender: Any?) { openTab(.agent, agent: .antigravity) }
 
     @objc func resumeAgent(_ sender: Any?) {
@@ -617,7 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Suspend Session: ends the processes and tmux sessions of the environment's shell and agent
     /// tabs, keeping the tabs (suspended, saved so) and the editors. Resume Session starts them again,
-    /// Claude agents in their conversation.
+    /// agents in their conversation.
     private func suspendSession(_ env: Environment) {
         guard let cli = kunj else { return }
         let registry = windowController.terminalColumn.registry
@@ -683,7 +685,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { column.focusActive() }
     }
 
-    /// Resume Agent…: lists the worktree's closed Claude conversations (`kunj agent saved`) in a menu
+    /// Resume Agent…: lists the worktree's closed conversations (`kunj agent saved`) in a menu
     /// at the top of the terminal column; picking one opens its agent tab with `--resume`.
     private func showSavedAgents(_ env: Environment) {
         let column = windowController.terminalColumn
@@ -699,7 +701,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             guard !saved.items.isEmpty else {
                 self.inform("No closed agent to resume in \(env.branch)",
-                            detail: "A Claude agent's conversation is saved as it starts; once its session ends (a closed tab, Close All Sessions, a restart) it is listed here.")
+                            detail: "An agent's conversation is saved as it starts; once its session ends (a closed tab, Close All Sessions, a restart) it is listed here.")
                 return
             }
             let menu = NSMenu()
@@ -709,7 +711,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(header)
             for item in saved.items.prefix(25) {
                 let entry = MenuAction(title: savedAgentTitle(item)) { [weak self] in self?.resume(item, in: env) }
-                entry.toolTip = "claude --resume \(item.conversation)"
+                entry.toolTip = AgentChoice.mark(item.agent) == nil ? "claude --resume \(item.conversation)" : "agy --conversation \(item.conversation)"
                 menu.addItem(entry)
             }
             if let forget = forgetSavedAgentsArguments(env) {
@@ -738,9 +740,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // an exited or suspended tab starts again in its place
             guard let cli = kunj, let spec = try? terminalSpec(cli: cli, env: env, kind: .agent, shell: Self.loginShell,
                                                                  terminalEnv: ProcessInfo.processInfo.environment,
-                                                                 session: item.id, resume: true) else { return }
+                                                                 session: item.id, agent: .mark(item.agent), resume: true) else { return }
             column.registry.replace(tab, env: env, spec: spec, start: true)
-        } else if !startTab(env: env, kind: .agent, session: item.id, resume: true) {
+        } else if !startTab(env: env, kind: .agent, session: item.id, agent: .mark(item.agent), resume: true) {
             return
         }
         DispatchQueue.main.async { column.focusActive() }
@@ -1100,7 +1102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log("handed-off agent \(id ?? "default") in \(env.id)")
         if let tab = column.registry.allTerminals.first(where: { $0.envId == env.id && $0.kind == .agent && $0.spec?.session == id }) {
             column.registry.activate(tab)
-        } else if !startTab(env: env, kind: .agent, session: id) {
+        } else if !startTab(env: env, kind: .agent, session: id, agent: listedAgent(session: id, in: env)) {
             return
         }
         windowController.select(env.id)
@@ -1480,12 +1482,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Environment: the header's buttons (Shell ⌘T, Agent ⌘⇧A, Open in VS Code ⌘O, Create PR ⌘⇧P),
-    /// Antigravity Agent ⌘⌥A (worktrees only),
+    /// Claude Agent and Antigravity Agent ⌘⌥A (worktrees only),
     /// New Session ⌘N, Search ⌘K and Switch to Session ⌘1–9.
     private func environmentMenu() -> NSMenu {
         let menu = NSMenu(title: "Environment")
         menu.addItem(withTitle: "New Shell", action: #selector(openShell(_:)), keyEquivalent: "t").target = self
         menu.addItem(withTitle: "Agent", action: #selector(openAgent(_:)), keyEquivalent: "A").target = self
+        menu.addItem(withTitle: "Claude Agent", action: #selector(openClaudeAgent(_:)), keyEquivalent: "").target = self
         let antigravity = menu.addItem(withTitle: "Antigravity Agent", action: #selector(openAntigravityAgent(_:)),
                                        keyEquivalent: "a")
         antigravity.keyEquivalentModifierMask = [.command, .option]
@@ -1566,7 +1569,7 @@ extension AppDelegate: NSMenuItemValidation {
             let suspended = keeper.isSuspended(env)
             item.title = suspended ? "Resume Session" : "Suspend Session"
             return suspended || canSuspend(env)
-        case #selector(openAntigravityAgent(_:)), #selector(resumeAgent(_:)):
+        case #selector(openClaudeAgent(_:)), #selector(openAntigravityAgent(_:)), #selector(resumeAgent(_:)):
             return env?.kind == .worktree && kunj != nil && env?.state != .missing
         case #selector(nextTab(_:)), #selector(previousTab(_:)):
             return env.map { windowController.terminalColumn.registry.tabs(for: $0.id).count > 1 } ?? false

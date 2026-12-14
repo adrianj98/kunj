@@ -18,8 +18,15 @@ The command is on the [fast path](/architecture/fast-path.md).
 The container equivalent is `kunj ct agent` ([container agents](/containers/container-agents.md)), which
 shares `agentArgv()`, `withAgentHooks()` and `checkShellSessionId()`.
 
-State, resume, plan and skills work for Claude Code only. The design that brings them to the Antigravity CLI
-through one adapter per agent is `docs/specs/antigravity-agent.md` (not built).
+Everything specific to one agent CLI is in its adapter, `src/lib/agents/{claude,antigravity}.ts`
+(`adapterFor(command)`; null for any other command, which runs with no state, resume or plan). The
+Antigravity CLI (`agy`, 1.5.22+) gets a plugin kunj writes per session (`antigravity-plugin.ts`, loaded with
+`--add-dir`): `hook.sh` and `kunj agent hook` write the same state, resume and plan files as Claude's hooks,
+plus the `set_plan` server, kunj's skills and copies of the user's Claude skills (`agent.shareSkills`). The
+plugin's folder must sort after the worktree (`agyPluginRoot()`): agy works in the first of its folders by path.
+The session is tagged `@kunj_agent`, a saved conversation resumes in its own agent, `agent.default` picks the
+agent when none is named, and `KUNJ_AGENT_KIND` tells `/handoff` which kind to start. No state while agy asks
+for permission or after Esc; not in containers yet. Spec: `docs/specs/antigravity-agent.md`.
 
 # Command
 

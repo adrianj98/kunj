@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { AgentCommand } from '../agent';
 import { AgentError, killTmuxSessionIfExists, agentArgv, agentSessionName, agentStateFile, hasTmuxSession, hostRunArgv, loginShell, readTmuxSessions, runTmux, killTmuxSession, withAgentHooks, withAgentTaskList, planNudgeHookCommand } from '../../lib/agent-session';
 import { loadResolvedConfig } from '../../lib/config';
+import { writeAgyPlugin } from '../../lib/agents/antigravity-plugin';
 import { hostSecrets } from '../../lib/secrets/host';
 
 jest.mock('../../lib/worktree', () => ({
@@ -33,9 +34,12 @@ jest.mock('../../lib/agent-session', () => ({
   hasTmuxSession: jest.fn(async () => false),
   killTmuxSessionIfExists: jest.fn(async () => true),
   readAgentResume: jest.fn(() => null),
+  readAgentResumeKind: jest.fn(() => 'claude'),
   savedAgents: jest.fn(() => []),
   teleportOutcome: jest.fn(async () => ({ state: 'switched', branch: 'claude/web' })),
 }));
+
+jest.mock('../../lib/agents/antigravity-plugin', () => ({ writeAgyPlugin: jest.fn(() => '/plug') }));
 
 // No plugin unless a test points at one (the real claude-plugin/ would change every command)
 jest.mock('../../lib/skills', () => ({ packagedPluginDir: jest.fn(() => '/no/claude-plugin') }));
@@ -72,10 +76,10 @@ const session = agentSessionName('app', 'github.com/acme/app', 'feature-a');
 const stateFile = agentStateFile('/h/.kunj/app', session);
 const claudeWithHooks = withAgentTaskList(withAgentHooks('claude', stateFile, true, true, planNudgeHookCommand()), true);
 // What a claude agent gets on top of the KUNJ_* variables: its plan record and Claude Code's task tools
-const planVars = (session: string) => ({ KUNJ_AGENT_PLAN: `/h/.kunj/app/agent-plan/${session}.ndjson`, CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' });
+const planVars = (session: string) => ({ KUNJ_AGENT_PLAN: `/h/.kunj/app/agent-plan/${session}.ndjson`, CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', KUNJ_AGENT_KIND: 'claude' });
 // The tmux client's own environment carries the KUNJ_* variables but never the plan ones: a client
 // that starts the tmux server would hand them to every later session
-const clientEnv = (vars: Record<string, string>) => Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'KUNJ_AGENT_PLAN' && k !== 'CLAUDE_CODE_ENABLE_TODO_TOOLS'));
+const clientEnv = (vars: Record<string, string>) => Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'KUNJ_AGENT_PLAN' && k !== 'CLAUDE_CODE_ENABLE_TODO_TOOLS' && k !== 'KUNJ_AGENT_KIND'));
 const tmuxSessions = readTmuxSessions as jest.Mock;
 // tmux runs the agent under `kunj run --branch <b>`, which unlocks the vault inside the session
 const underRun = (branch: string, command: string) => hostRunArgv(branch, [loginShell(), '-lc', command]);
@@ -118,7 +122,7 @@ test('start runs tmux in the worktree with agent.command', async () => {
   tmuxSessions.mockResolvedValue([]);
   await new AgentCommand().execute('start', 'feature-a', {});
   const vars = { KUNJ_BRANCH: 'feature-a', KUNJ_REPO: 'app', KUNJ_WORKTREE: '/wt/feature-a', KUNJ_AGENT_STATE: stateFile, KUNJ_AGENT_RESUME: `/h/.kunj/app/agent-resume/${session}.json`, KUNJ_AGENT_SUSPEND_AFTER: '3600', ...planVars(session) };
-  expect(runTmux).toHaveBeenCalledWith(agentArgv(session, '/wt/feature-a', underRun('feature-a', claudeWithHooks), vars, { worktree: '/wt/feature-a' }), '/wt/feature-a', expect.objectContaining(clientEnv(vars)));
+  expect(runTmux).toHaveBeenCalledWith(agentArgv(session, '/wt/feature-a', underRun('feature-a', claudeWithHooks), vars, { worktree: '/wt/feature-a', agent: 'claude' }), '/wt/feature-a', expect.objectContaining(clientEnv(vars)));
   // tmux takes a new session's environment from its server, not this client: the values go in argv
   expect((runTmux as jest.Mock).mock.calls[0][0]).toEqual(expect.arrayContaining(['-e', 'KUNJ_BRANCH=feature-a', '-e', 'KUNJ_WORKTREE=/wt/feature-a']));
 });
@@ -166,13 +170,70 @@ test('a bare branch name starts, and --command overrides the setting', async () 
   );
 });
 
-test('--agent antigravity runs agy, without the Claude hooks', async () => {
-  tmuxSessions.mockResolvedValue([]);
-  await new AgentCommand().execute('feature-a', { agent: 'antigravity', session: 'ab12' });
+describe('--agent antigravity', () => {
+  // a path that does not exist: the version cannot be asked, which holds nothing back
+  const config = { agent: { command: 'claude', antigravityCommand: '/no/such/agy --x' } };
   const named = agentSessionName('app', 'github.com/acme/app', 'feature-a', 'ab12');
-  expect((runTmux as jest.Mock).mock.calls[0][0]).toEqual(
-    agentArgv(named, '/wt/feature-a', underRun('feature-a', 'agy'), { KUNJ_BRANCH: 'feature-a', KUNJ_REPO: 'app', KUNJ_WORKTREE: '/wt/feature-a', KUNJ_AGENT_STATE: agentStateFile('/h/.kunj/app', named), KUNJ_AGENT_RESUME: `/h/.kunj/app/agent-resume/${named}.json` }, { worktree: '/wt/feature-a' }),
-  );
+  const command = () => (runTmux as jest.Mock).mock.calls[0][0].find((a: string) => a.startsWith('/no/such/agy'));
+  const savedKind = (kind: string) => {
+    const { readAgentResume, readAgentResumeKind } = jest.requireMock<any>('../../lib/agent-session');
+    readAgentResume.mockReturnValueOnce('conv-1');
+    readAgentResumeKind.mockReturnValueOnce(kind);
+  };
+  beforeEach(() => {
+    tmuxSessions.mockResolvedValue([]);
+    (loadResolvedConfig as jest.Mock).mockResolvedValueOnce(config);
+  });
+
+  test('runs agy with kunj\'s plugin, its record and its state, and tags the session', async () => {
+    await new AgentCommand().execute('feature-a', { agent: 'antigravity', session: 'ab12' });
+    expect((runTmux as jest.Mock).mock.calls[0][0]).toEqual(
+      agentArgv(named, '/wt/feature-a', underRun('feature-a', "/no/such/agy --x --add-dir '/plug'"), {
+        KUNJ_BRANCH: 'feature-a', KUNJ_REPO: 'app', KUNJ_WORKTREE: '/wt/feature-a', KUNJ_AGENT_STATE: agentStateFile('/h/.kunj/app', named), KUNJ_AGENT_RESUME: `/h/.kunj/app/agent-resume/${named}.json`,
+        KUNJ_AGENT_SUSPEND_AFTER: '3600', KUNJ_AGENT_PLAN: `/h/.kunj/app/agent-plan/${named}.ndjson`, KUNJ_AGENT_KIND: 'antigravity',
+      }, { worktree: '/wt/feature-a', agent: 'antigravity' }),
+    );
+    expect(writeAgyPlugin).toHaveBeenCalledWith(expect.objectContaining({ session: named, worktree: '/wt/feature-a', gitCommonDir: '/wt/.git', hooks: true, plan: true, taskList: true, shareSkills: true }));
+  });
+
+  test('--resume goes on with the saved conversation, in agy even when no agent is named', async () => {
+    savedKind('antigravity');
+    await new AgentCommand().execute('feature-a', { session: 'ab12', resume: true });
+    expect(command()).toBe("/no/such/agy --x --add-dir '/plug' --conversation conv-1");
+  });
+
+  test('another agent\'s conversation is not resumed in it', async () => {
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    savedKind('claude');
+    await new AgentCommand().execute('feature-a', { agent: 'antigravity', session: 'ab12', resume: true });
+    expect(command()).not.toContain('--conversation');
+    expect(stderr.mock.calls.join('')).toContain("The saved conversation is Claude's");
+  });
+
+  test('without a place for the plugin agy still starts, without a record, and says so', async () => {
+    const stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    (writeAgyPlugin as jest.Mock).mockReturnValueOnce(null);
+    await new AgentCommand().execute('feature-a', { agent: 'antigravity', session: 'ab12' });
+    expect(command()).toBe('/no/such/agy --x');
+    expect((runTmux as jest.Mock).mock.calls[0][0].join(' ')).not.toContain('KUNJ_AGENT_PLAN');
+    expect(stderr.mock.calls.join('')).toContain('shows no state or plan');
+  });
+
+  test('it cannot teleport', async () => {
+    await expect(new AgentCommand().execute('feature-a', { agent: 'antigravity', teleport: 'session_01' })).rejects.toMatchObject({ code: 'teleport-needs-claude' });
+  });
+
+  test('a teleport runs claude even when agent.default is antigravity', async () => {
+    (loadResolvedConfig as jest.Mock).mockReset().mockResolvedValueOnce({ agent: { ...config.agent, default: 'antigravity' } }).mockResolvedValue({ agent: { command: 'claude' } });
+    await new AgentCommand().execute('feature-a', { session: 'ab12', teleport: 'session_01' });
+    expect((runTmux as jest.Mock).mock.calls[0][0].join(' ')).toContain('claude --teleport session_01');
+  });
+
+  test('agent.default picks it when no agent is named', async () => {
+    (loadResolvedConfig as jest.Mock).mockReset().mockResolvedValueOnce({ agent: { ...config.agent, default: 'antigravity' } }).mockResolvedValue({ agent: { command: 'claude' } });
+    await new AgentCommand().execute('feature-a', { session: 'ab12' });
+    expect(command()).toBe("/no/such/agy --x --add-dir '/plug'");
+  });
 });
 
 test('an unknown --agent is refused before anything starts', async () => {
@@ -320,7 +381,7 @@ describe('--session: several agents per worktree', () => {
     await new AgentCommand().execute('start', 'feature-a', { session: 'two' } as any);
     const file = agentStateFile('/h/.kunj/app', two);
     const vars = { KUNJ_BRANCH: 'feature-a', KUNJ_REPO: 'app', KUNJ_WORKTREE: '/wt/feature-a', KUNJ_AGENT_STATE: file, KUNJ_AGENT_RESUME: `/h/.kunj/app/agent-resume/${two}.json`, KUNJ_AGENT_SUSPEND_AFTER: '3600', ...planVars(two) };
-    expect(runTmux).toHaveBeenCalledWith(agentArgv(two, '/wt/feature-a', underRun('feature-a', withAgentTaskList(withAgentHooks('claude', file, true, true, planNudgeHookCommand()), true)), vars, { worktree: '/wt/feature-a' }), '/wt/feature-a', expect.objectContaining(clientEnv(vars)));
+    expect(runTmux).toHaveBeenCalledWith(agentArgv(two, '/wt/feature-a', underRun('feature-a', withAgentTaskList(withAgentHooks('claude', file, true, true, planNudgeHookCommand()), true)), vars, { worktree: '/wt/feature-a', agent: 'claude' }), '/wt/feature-a', expect.objectContaining(clientEnv(vars)));
     expect(two).toBe(session + '-a-two');
   });
 

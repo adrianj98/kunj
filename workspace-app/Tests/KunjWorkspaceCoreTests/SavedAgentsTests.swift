@@ -22,16 +22,18 @@ import Testing
         let at = ISO8601DateFormatter().string(from: now.addingTimeInterval(-3 * 3600))
         #expect(savedAgentTitle(SavedAgent(session: "s", id: "1", conversation: "c", savedAt: at, title: "fix it"), now: now) == "fix it  ·  3h")
         #expect(savedAgentTitle(SavedAgent(session: "s", id: nil, conversation: "c", savedAt: "bad", title: nil), now: now) == "New conversation")
+        #expect(savedAgentTitle(SavedAgent(session: "s", id: "1", conversation: "c", savedAt: at, title: "fix it", agent: "antigravity"), now: now) == "fix it  ·  Antigravity  ·  3h")
+        #expect(savedAgentTitle(SavedAgent(session: "s", id: "1", conversation: "c", savedAt: at, title: "fix it", agent: "claude"), now: now) == "fix it  ·  3h")
     }
 
-    @Test func onlyAWorktreeClaudeAgentResumes() {
+    @Test func onlyAWorktreeAgentResumes() {
         func spec(_ args: [String], agent: String? = nil) -> TerminalSpec {
             var s = TerminalSpec(executable: "/usr/bin/env", arguments: ["kunj"] + args, cwd: "/", environment: [:], title: "agent", closeOnExitZero: false)
             s.agent = agent
             return s
         }
         #expect(canResumeAgent(spec(["agent", "feature/x", "--session", "1"])))
-        #expect(!canResumeAgent(spec(["agent", "feature/x", "--agent", "antigravity"], agent: "antigravity")))
+        #expect(canResumeAgent(spec(["agent", "feature/x", "--agent", "antigravity"], agent: "antigravity")))
         #expect(!canResumeAgent(spec(["ct", "agent", "feature/x"])))
     }
 }

@@ -47,6 +47,8 @@ export interface AgentState {
 export interface AgentSessionJson {
   session: string;
   id: string | null;
+  /** The agent it runs; absent when kunj does not know (another command, or started by an earlier kunj) */
+  agent?: AgentKind;
   state?: 'running' | 'waiting';
 }
 
@@ -446,6 +448,8 @@ export interface AgentStartJson {
   id: string | null;
   /** false when the session was already running (left as it was) */
   started: boolean;
+  /** The agent it runs; absent for a command kunj does not know, and for a session that was already running */
+  agent?: AgentKind;
   /**
    * With `--teleport` on a new session: `switched` once claude checked out the web session's branch
    * (the placeholder branch is then deleted), `failed` with claude's message (the pane stays open),
@@ -467,7 +471,9 @@ export interface AgentSavedJson {
     session: string;
     /** Its `--session <id>`; null for the default session */
     id: string | null;
-    /** Claude Code's session id, what `claude --resume` takes */
+    /** Whose conversation it is; absent from an earlier kunj (Claude's) */
+    agent?: AgentKind;
+    /** The agent's own id for it, what `claude --resume` or `agy --conversation` takes */
     conversation: string;
     /** Ended by agent.suspendAfterMinutes; its next `kunj agent start` resumes it */
     suspended?: boolean;
@@ -519,6 +525,8 @@ export type EventJson = { at: string } & (
   | { type: 'agent'; session: string; running: boolean; state?: 'running' | 'waiting' | null; repo?: { name: string; root: string };
       /** A new session's `--session` id (null: the default one), from the tmux poll */
       id?: string | null;
+      /** The agent a new session runs; absent when kunj does not know */
+      agent?: AgentKind;
       /** A new session's worktree (its @kunj_worktree tag), from the tmux poll */
       worktree?: string;
       /** `app` when `kunj agent start --open-in-app` started it: the workspace app opens and focuses it */
@@ -793,6 +801,8 @@ export interface AgentPlanItemJson {
   worktree: string;
   /** The container's name, for a branch container's agent */
   container?: string;
+  /** The agent it runs; absent when kunj does not know */
+  agent?: AgentKind;
   /** First heading of the plan from plan mode, else the conversation's first prompt */
   title: string | null;
   /** null: tmux could not be asked */
@@ -873,6 +883,8 @@ export interface AgentOverviewLaneJson {
   branch: string;
   worktree: string;
   container?: string;
+  /** The agent it runs; absent when kunj does not know. `place` already says so for one that is not Claude */
+  agent?: AgentKind;
   /** The label column's three lines */
   title: string;
   place: string;
