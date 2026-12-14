@@ -74,6 +74,7 @@ Found while building (1.5.30, same day):
 - `Stop` also has `fullyIdle: false` while only a **background command** runs, when it is the user's turn.
 - agy has its own step list, the undocumented tool `update_steps` (`{ steps: [{ title, status }] }`), and
   often uses it instead of `set_plan`.
+- Hook input has its keys sorted, so `toolCall` is `args`, `id`, `name`: `hook.sh` relies on `name` being last.
 - Interrupting a turn with Esc fires no hook.
 - In its terminal sandbox `kunj` cannot reach `~/.kunj` or tmux; agy then runs it outside the sandbox.
 
@@ -92,7 +93,8 @@ Not checked: hook behaviour after `/clear`, `/resume` and `/fork`; eager MCP too
    - It must sort after the worktree (above). `agyPluginRoot()`: `<git dir>/kunj/zz-agents/<session>` for the
      worktrees kunj makes; the user's temporary directory (0700, owner checked) for a main checkout, whose
      `.git` agy protects, and for worktrees elsewhere; with neither, agy runs without the integration and
-     kunj says so. Folders of ended sessions go after 7 days.
+     kunj says so. Folders of ended sessions go after 7 days;
+     one whose `kunj.pid` still runs (an agent without tmux) stays.
 3. **Same files, same readers.** agy's hooks write the existing state, resume and plan files, so
    `worktree list`, `events`, `saved`, `plan` and `overview` need no second code path.
 4. **agy 1.5.22 or newer** for the integration, the first with `rootConversationId`. An older one runs as it

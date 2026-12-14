@@ -132,9 +132,9 @@ describe('the plugin', () => {
     const { worktree, dir } = make({ running: ['live'] });
     const root = agyPluginRoot(worktree, path.join(worktree, '.git'), path.join(tmp, 'z'))!;
     const old = new Date(Date.now() - 8 * 86_400_000);
-    for (const n of ['live', 'gone', 'recent']) { fs.mkdirSync(path.join(root, n), { recursive: true }); if (n !== 'recent') fs.utimesSync(path.join(root, n), old, old); }
+    for (const n of ['live', 'gone', 'recent', 'direct', 'dead']) { fs.mkdirSync(path.join(root, n), { recursive: true }); if (n === 'direct') fs.writeFileSync(path.join(root, n, 'kunj.pid'), String(process.pid)); if (n === 'dead') fs.writeFileSync(path.join(root, n, 'kunj.pid'), '99999999'); if (n !== 'recent') fs.utimesSync(path.join(root, n), old, old); }
     dir();
-    expect(fs.readdirSync(root).sort()).toEqual(['live', 'recent', 's-1']);
+    expect(fs.readdirSync(root).sort()).toEqual(['direct', 'live', 'recent', 's-1']);
   });
 });
 

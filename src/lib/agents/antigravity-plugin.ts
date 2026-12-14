@@ -2,6 +2,7 @@
 // every agent, the set_plan MCP server, kunj's skills and the user's Claude Code skills. Written at each
 // new start, because it holds this kunj's paths, the settings and the worktree's own skills.
 
+import { isAlive } from '../container/pidregistry';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -198,7 +199,17 @@ export function shareClaudeSkills(worktree: string, to: string, home = os.homedi
   return copied;
 }
 
-// Plugins of sessions that are gone. A recent one is kept: an agent without tmux is not in the listing.
+// The kunj process that started the session. Without tmux it lives as long as the agent, which no listing shows.
+const OWNER_FILE = 'kunj.pid';
+
+function ownerAlive(dir: string): boolean {
+  try {
+    const pid = Number(fs.readFileSync(path.join(dir, OWNER_FILE), 'utf8'));
+    return Number.isInteger(pid) && pid > 0 && isAlive(pid);
+  } catch { return false; }
+}
+
+// Plugins of sessions that are gone.
 function sweep(root: string, running: string[] | null, now = Date.now()): void {
   if (!running) return;
   let names: string[];
@@ -206,7 +217,7 @@ function sweep(root: string, running: string[] | null, now = Date.now()): void {
   for (const name of names) {
     const dir = path.join(root, name);
     try {
-      if (!running.includes(name) && now - fs.statSync(dir).mtimeMs > SWEEP_AFTER_MS) fs.rmSync(dir, { recursive: true, force: true });
+      if (!running.includes(name) && now - fs.statSync(dir).mtimeMs > SWEEP_AFTER_MS && !ownerAlive(dir)) fs.rmSync(dir, { recursive: true, force: true });
     } catch { /* another start removes it */ }
   }
 }
@@ -221,6 +232,7 @@ export function writeAgyPlugin(p: AgentPrepare, opts: { home?: string; tmp?: str
   fs.rmSync(dir, { recursive: true, force: true });
   const plugin = path.join(dir, '.agents', 'plugins', AGY_PLUGIN);
   fs.mkdirSync(plugin, { recursive: true });
+  fs.writeFileSync(path.join(dir, OWNER_FILE), String(process.pid));
   const write = (file: string, value: object) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
   write(path.join(plugin, 'plugin.json'), { name: AGY_PLUGIN, description: 'Shows this agent\'s state and plan in kunj' });
   const self = opts.self ?? kunjSelf();

@@ -13,6 +13,7 @@ Why: you wanted Antigravity to be a first-class agent like Claude, and to share 
   `agent.shareSkills: false` turns that off.
 - `agent.default` picks the agent when none is named; teleport always runs Claude. `/handoff` starts the same kind.
 - Workspace app: Claude Agent and Antigravity Agent items, Antigravity tabs resume, Resume Agent… names the agent.
+- Review fix: an agy agent running without tmux for over 7 days no longer loses its plugin folder to the cleanup.
 - Not yet: containers, and "waiting" while agy asks for permission or after Esc.
 
 ## 2026-12-11 — Multi-select worktrees in the workspace app
