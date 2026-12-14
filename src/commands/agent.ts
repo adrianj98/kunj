@@ -10,8 +10,8 @@ import { getKunjDir, loadResolvedConfig } from '../lib/config';
 import { getCurrentBranch } from '../lib/git';
 import { findWorktreeIn, listWorktreesDetailed } from '../lib/worktree';
 import { repoIdentity } from '../lib/repo-identity';
-import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, agentSessionId, conversationTitle, withAgentResume, withAgentTeleport, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, withAgentHooks, planNudgeHookCommand, withAgentPlugin, withAgentTaskList, withAgentPrompt, isClaudeCommand, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
-import { packagedPluginDir } from '../lib/skills';
+import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, agentSessionId, conversationTitle, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, AGENT_NAMES, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
+import { adapterFor } from '../lib/agents';
 import { activePlans, buildOverview, subagentLabel } from '../lib/agent-overview';
 import { PLAN_ENV, agentPlanDir, agentPlanFile, recordedPlanSessions, parentLine, planNudge, planPosition, readPlanFile, reducePlan } from '../lib/agent-plan';
 import type { AgentForgetJson, AgentOverviewJson, AgentPlanItemJson, AgentPlanJson, AgentPlanStepJson, AgentSavedJson, AgentSessionJson, AgentStartJson, AgentStatusJson, AgentStopJson } from '../lib/json-types';
@@ -261,6 +261,8 @@ export class AgentCommand extends BaseCommand {
     const resumeFile = agentResumeFile(kunjDir, session);
     fs.mkdirSync(path.dirname(resumeFile), { recursive: true });
     const agentCmd = opts.command || agentCommand(opts.agent, config.agent);
+    const adapter = adapterFor(agentCmd);
+    const hooks = config.agent?.hooks !== false;
     // A running session is reattached below; only a new one resumes the saved conversation
     // a failed listing does not mean it is not running: ask tmux about this one
     const alreadyRunning = sessions ? sessions.includes(session) : opts.detach === true && tmux === 'failed' && await hasTmuxSession(session);
@@ -274,7 +276,7 @@ export class AgentCommand extends BaseCommand {
       try { fs.unlinkSync(suspendedFile); } catch { /* gone */ }
       if (resumeId && !opts.resume && !this.jsonMode) process.stderr.write(`Resuming ${session}, suspended after waiting for input.\n`);
     }
-    if (teleportArg && !isClaudeCommand(agentCmd)) {
+    if (teleportArg && !adapter?.can.teleport) {
       throw new AgentError('teleport-needs-claude', `--teleport only works with claude, and this agent runs \`${agentCmd}\`.`);
     }
     // a running session is reattached as it is
@@ -282,8 +284,8 @@ export class AgentCommand extends BaseCommand {
     if (teleportArg && alreadyRunning) process.stderr.write(`⚠ ${session} is already running; --teleport was not applied to it.\n`);
     let promptCopy: string | null = null;
     if (opts.promptFile) {
-      if (!isClaudeCommand(agentCmd)) {
-        throw new AgentError('prompt-needs-claude', `--prompt-file only works with claude, and this agent runs \`${agentCmd}\`.`);
+      if (!adapter) {
+        throw new AgentError('prompt-needs-claude', `--prompt-file only works with ${AGENT_NAMES.join(' or ')}, and this agent runs \`${agentCmd}\`.`);
       }
       let text: Buffer;
       try {
@@ -304,13 +306,21 @@ export class AgentCommand extends BaseCommand {
         fs.chmodSync(promptCopy, 0o600);
       }
     }
-    // The plan record (agent-plan.ts): only Claude has the hooks and the task tools they read
-    const withPlan = config.agent?.hooks !== false && config.agent?.plan !== false && isClaudeCommand(agentCmd);
-    const planFile = agentPlanFile(kunjDir, session);
     // A failed listing does not mean the session is not running: ask about this one before emptying
     // the record of an agent that is about to be reattached
-    const recordInUse = alreadyRunning || (withPlan && tmux === 'failed' && !opts.detach && await hasTmuxSession(session));
-    if (withPlan && !recordInUse) {
+    const inUse = alreadyRunning || (adapter !== null && hooks && tmux === 'failed' && !opts.detach && await hasTmuxSession(session));
+    const wanted = { plan: hooks && config.agent?.plan !== false, taskList: hooks && config.agent?.plan !== false && config.agent?.taskList !== false };
+    // kunj's plugin for this agent: its skills, the set_plan server and, for some, its hooks
+    const prepared = adapter && !inUse
+      ? await adapter.prepare({ command: agentCmd, hooks, ...wanted, session, worktree: wt.path, gitCommonDir: listing.gitCommonDir, shareSkills: config.agent?.shareSkills !== false, running: sessions })
+      : null;
+    if (prepared?.notice) process.stderr.write(`${prepared.notice}\n`);
+    const integrated = adapter !== null && prepared?.integrated !== false;
+    // The plan record (agent-plan.ts), and whether the agent is asked to keep a plan (agent.taskList)
+    const withPlan = integrated && wanted.plan;
+    const taskList = integrated && wanted.taskList;
+    const planFile = agentPlanFile(kunjDir, session);
+    if (withPlan && !inUse) {
       // The record is kept across conversations (history); a new one is told apart by its SessionStart.
       // Started from inside another agent's session (the /handoff skill), that parent and its step are added.
       // The record is an extra: failing to prepare it never stops the agent.
@@ -326,19 +336,17 @@ export class AgentCommand extends BaseCommand {
         else if (!fs.existsSync(planFile)) fs.writeFileSync(planFile, '');
       } catch { /* no record */ }
     }
-    // kunj's skills (claude-plugin/ in this install) in every claude agent, before the first prompt
-    const plugin = fs.existsSync(path.join(packagedPluginDir(), '.claude-plugin', 'plugin.json')) ? packagedPluginDir() : null;
-    // the plan is only worth recording when the agent keeps a task list: ask it to (agent.taskList)
-    const taskList = withPlan && config.agent?.taskList !== false;
-    const built = withAgentPrompt(withAgentPlugin(withAgentTaskList(withAgentHooks(withAgentTeleport(withAgentResume(agentCmd, resumeId), teleportId), stateFile, config.agent?.hooks !== false, withPlan, taskList ? planNudgeHookCommand() : undefined), taskList), plugin), promptCopy);
+    const built = adapter
+      ? adapter.build({ command: agentCmd, resumeId, teleportId, promptFile: promptCopy, hooks, plan: withPlan, taskList, pluginDir: prepared?.pluginDir ?? null })
+      : agentCmd;
     // a teleport keeps its pane open when it fails and drops the placeholder branch once it switched
     const command = teleportId ? withTeleportGuard(built, wt.branch) : built;
     const suspendAfter = Number(config.agent?.suspendAfterMinutes ?? 60);
     const vars = {
       KUNJ_BRANCH: wt.branch, KUNJ_REPO: repo.name, KUNJ_WORKTREE: wt.path, KUNJ_AGENT_STATE: stateFile, KUNJ_AGENT_RESUME: resumeFile,
-      // read only by the Stop/Notification hooks (claude with agent.hooks)
-      ...(Number.isFinite(suspendAfter) && suspendAfter > 0 && config.agent?.hooks !== false && isClaudeCommand(agentCmd) ? { KUNJ_AGENT_SUSPEND_AFTER: String(Math.round(suspendAfter * 60)) } : {}),
-      ...(withPlan ? { KUNJ_AGENT_PLAN: planFile, ...PLAN_ENV } : {}),
+      // read only by the hooks that see the agent wait (agent.hooks)
+      ...(Number.isFinite(suspendAfter) && suspendAfter > 0 && hooks && integrated ? { KUNJ_AGENT_SUSPEND_AFTER: String(Math.round(suspendAfter * 60)) } : {}),
+      ...(withPlan ? { KUNJ_AGENT_PLAN: planFile, ...adapter!.planEnv } : {}),
     };
     // Without TMUX, tmux refuses to nest when run from a pane (or an app started in one)
     const { TMUX: _tmux, ...env } = process.env;

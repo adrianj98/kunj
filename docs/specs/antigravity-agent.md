@@ -12,7 +12,7 @@ plan files kunj already reads.
 
 | Part | State |
 | --- | --- |
-| Phase 1: adapter, Claude moved behind it with no change in behaviour | To do |
+| Phase 1: adapter, Claude moved behind it with no change in behaviour | Done |
 | Phase 2: agy plugin, waiting state, resume, first prompt, idle suspend | To do |
 | Phase 3: plan, Overview, skills, handoff | To do |
 | Phase 4: workspace app, default agent | To do |

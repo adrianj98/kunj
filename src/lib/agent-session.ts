@@ -10,9 +10,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { promisify } from 'util';
 import { containerNames } from './container/names';
-import { kunjEntry } from './self';
-import { PLAN_TOOL_MATCHER, PLAN_TRIM_HOOK, hookSafe, planHookCommand, setPlanGuardCommand, subagentToolHookCommand } from './agent-plan';
-import { SET_PLAN_TOOL_ID } from './plan-mcp';
+import { kunjSelf, loginShell, shQuote, type AgentHookState } from './agents/common';
+import { conversationTitle, isClaudeCommand } from './agents/claude';
+
+// What was here before each agent got its own module (src/lib/agents/)
+export { IDLE_SUSPEND_HOOK, TASK_LIST_PROMPT, kunjSelf, loginShell, shQuote, type AgentHookState } from './agents/common';
+export { claudeHookSettings, conversationTitle, isClaudeCommand, planNudgeHookCommand, withAgentHooks, withAgentPlugin, withAgentPrompt, withAgentResume, withAgentTaskList, withAgentTeleport } from './agents/claude';
 
 const execFileAsync = promisify(execFile);
 
@@ -94,10 +97,6 @@ export function checkShellSessionId(id: unknown): string {
     throw new AgentError('bad-session-id', `Invalid session id ${JSON.stringify(id ?? '')}. A --session id is 1 to 32 letters, digits, _ or -.`);
   }
   return id;
-}
-
-export function loginShell(): string {
-  return process.env.SHELL || 'sh';
 }
 
 // []: tmux has no server (or no sessions). 'missing': tmux is not installed. 'failed': any other
@@ -271,19 +270,6 @@ export function shellArgv(name: string, cwd: string, shell: string, opts: { stat
   return agentArgv(name, cwd, [shell, '-l'], {}, opts);
 }
 
-// This CLI as argv: node and its entry (src/lib/self.ts), for commands tmux runs
-export function kunjSelf(): string[] {
-  return [process.execPath, kunjEntry()];
-}
-
-// The UserPromptSubmit hook that tells a host agent where its task list is (`kunj agent nudge`, this
-// kunj), or undefined when a path holds a quote (the settings JSON is single-quoted, the command
-// double-quotes the paths).
-export function planNudgeHookCommand(self: string[] = kunjSelf()): string | undefined {
-  if (self.some(p => /["'`$\\]/.test(p))) return undefined;
-  return hookSafe(`[ -z "$KUNJ_AGENT_PLAN" ] || ${self.map(p => `"${p}"`).join(' ')} agent nudge`);
-}
-
 // `argv` with the host secrets in its environment: `kunj run --env-script` unlocks the vault and prints
 // them as export lines, which a small sh evals before it execs argv (so no node process stays beside
 // every session: one waiting `kunj run` per agent and shell was about 30 node runtimes at once). tmux
@@ -320,11 +306,6 @@ export function spawnCwd(argv: string[], cwd: string): string {
 }
 
 // Run argv attached to the terminal; resolves with the exit code
-/** A word for sh: single-quoted. */
-export function shQuote(word: string): string {
-  return `'${word.replace(/'/g, `'\\''`)}'`;
-}
-
 /**
  * What runTmux(argv, cwd, env) would run, as one sh line for a wrapper to eval (`--exec-script`): the
  * wrapper's sh becomes tmux, so no node process waits beside every attached terminal. Only the
@@ -372,8 +353,6 @@ export async function killTmuxSessionIfExists(name: string): Promise<boolean> {
 // container /tmp/kunj-agent-state (read by the status script). `kunj events` watches the directory.
 // ---------------------------------------------------------------------------
 
-export type AgentHookState = 'running' | 'waiting';
-
 export const CONTAINER_AGENT_STATE_FILE = '/tmp/kunj-agent-state';
 
 export function agentStateDir(kunjDir: string): string {
@@ -400,38 +379,6 @@ export function readAgentResume(file: string): string | null {
   } catch {
     return null;
   }
-}
-
-// The first prompt of a Claude transcript (JSONL), for telling saved conversations apart. Reads at
-// most the first 256 KB; skips command and tool-result lines. null when there is none.
-export function conversationTitle(transcript: unknown, maxBytes = 256 * 1024): string | null {
-  if (typeof transcript !== 'string' || !path.isAbsolute(transcript)) return null;
-  let text: string;
-  try {
-    const fd = fs.openSync(transcript, 'r');
-    try {
-      const buf = Buffer.alloc(maxBytes);
-      text = buf.subarray(0, fs.readSync(fd, buf, 0, maxBytes, 0)).toString('utf8');
-    } finally {
-      fs.closeSync(fd);
-    }
-  } catch {
-    return null;
-  }
-  for (const line of text.split('\n')) {
-    if (!line.includes('"user"')) continue;
-    let entry: any;
-    try { entry = JSON.parse(line); } catch { continue; }
-    if (entry?.type !== 'user' || entry.isMeta) continue;
-    const content = entry.message?.content;
-    const raw = typeof content === 'string' ? content
-      : Array.isArray(content) ? content.find((c: any) => c?.type === 'text' && typeof c.text === 'string')?.text : undefined;
-    if (typeof raw !== 'string') continue;
-    const oneLine = raw.replace(/\s+/g, ' ').trim();
-    if (!oneLine || oneLine.startsWith('<')) continue;
-    return oneLine.length > 100 ? `${oneLine.slice(0, 99)}…` : oneLine;
-  }
-  return null;
 }
 
 export interface SavedAgent {
@@ -477,13 +424,6 @@ export function savedAgents(kunjDir: string, base: string, running: string[] | n
   return items.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
 
-// `command --resume <id>` when the command is claude; any other agent cannot resume
-export function withAgentResume(command: string, id: string | null): string {
-  if (!id) return command;
-  const first = command.trim().split(/\s+/)[0] ?? '';
-  return path.basename(first) === 'claude' ? `${command.trim()} --resume ${id}` : command;
-}
-
 // A Claude Code web session id for `claude --teleport` (`session_01Gsw…`), or the id at the end of its
 // claude.ai/code URL. It is put in a shell command, so only letters, digits, _ and - pass, and it
 // cannot start with - (claude would read an option).
@@ -493,12 +433,6 @@ export function checkTeleportId(value: string): string {
     throw new AgentError('bad-teleport-id', `Not a Claude Code session id: ${value} (expected something like session_01GswEqFVAEhfqNDfU19ZpW8).`);
   }
   return id;
-}
-
-// `command --teleport <id>` (a Claude Code web session continued here); claude only
-export function withAgentTeleport(command: string, id: string | null): string {
-  if (!id) return command;
-  return `${command.trim()} --teleport ${id}`;
 }
 
 /** What the teleport guard prints when claude --teleport fails; startTeleportOutcome() looks for it. */
@@ -569,56 +503,9 @@ export async function teleportOutcome(session: string, worktree: string, placeho
   }
 }
 
-/**
- * Idle suspend: the Stop and Notification hooks (the agent waits for input) start a sleeper. When the
- * agent is still waiting `KUNJ_AGENT_SUSPEND_AFTER` seconds later, with no prompt or tool call since
- * (the `.wait` token is the waiting spell's), it marks the session suspended and ends its tmux session
- * (`$TMUX_PANE`'s). The next `kunj agent start` of that session resumes the conversation. Unset or 0,
- * or outside tmux, nothing happens. No single quote: it goes in the hooks JSON.
- */
-export const IDLE_SUSPEND_HOOK = [
-  '[ -n "$TMUX_PANE" ] && [ "${KUNJ_AGENT_SUSPEND_AFTER:-0}" -gt 0 ] || exit 0',
-  't="$(date +%s)-$$"; printf %s "$t" > "$KUNJ_AGENT_STATE.wait" || exit 0',
-  '(sleep "$KUNJ_AGENT_SUSPEND_AFTER"; [ "$(cat "$KUNJ_AGENT_STATE" 2>/dev/null)" = waiting ] && [ "$(cat "$KUNJ_AGENT_STATE.wait" 2>/dev/null)" = "$t" ]'
-    + ' && : > "$KUNJ_AGENT_STATE.suspended" && rm -f "$KUNJ_AGENT_STATE" "$KUNJ_AGENT_STATE.wait" && tmux kill-session -t "$TMUX_PANE") </dev/null >/dev/null 2>&1 &',
-].join('; ');
-
 /** Marks a session ended by IDLE_SUSPEND_HOOK; its next start resumes. */
 export function agentSuspendedFile(stateFile: string): string {
   return `${stateFile}.suspended`;
-}
-
-// The hooks as `claude --settings` takes them. No single quotes anywhere, so the JSON can be
-// single-quoted for the shell tmux runs the command through.
-// With `plan`, the hooks that record the agent's plan into KUNJ_AGENT_PLAN (agent-plan.ts) are added:
-// a few events per step, never one per tool call. WorktreeCreate is left alone on purpose: a hook
-// there replaces the creation instead of observing it.
-// `nudge`: the command that prints planNudge() for the agent's record (a host agent that is asked to
-// keep a task list), run with every prompt the user sends; its output is added to the prompt.
-export function claudeHookSettings(plan = false, nudge?: string): string {
-  const hook = (command: string, matcher?: string) => [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command }] }];
-  // every command through hookSafe(): a failed write must never block a tool call or the agent's stop
-  const write = (state: AgentHookState) => hookSafe(`printf ${state} > "$KUNJ_AGENT_STATE"`);
-  const record = planHookCommand();
-  return JSON.stringify({
-    hooks: {
-      UserPromptSubmit: [...hook(write('running')), ...(nudge ? hook(nudge) : [])],
-      PreToolUse: [...hook(write('running')), ...(plan ? [...hook(record, 'Agent|Task'), ...hook(subagentToolHookCommand()), ...hook(setPlanGuardCommand(), SET_PLAN_TOOL_ID)] : [])],
-      Stop: [...hook(write('waiting')), ...hook(hookSafe(IDLE_SUSPEND_HOOK))],
-      Notification: [...hook(write('waiting'), 'permission_prompt|idle_prompt|elicitation_dialog'), ...hook(hookSafe(IDLE_SUSPEND_HOOK), 'permission_prompt|idle_prompt|elicitation_dialog')],
-      SessionEnd: hook(hookSafe('rm -f "$KUNJ_AGENT_STATE"')),
-      // Unset in containers (no resume there yet), where it does nothing
-      SessionStart: [...hook(hookSafe('[ -z "$KUNJ_AGENT_RESUME" ] || cat > "$KUNJ_AGENT_RESUME"')), ...(plan ? [...hook(PLAN_TRIM_HOOK), ...hook(record)] : [])],
-      ...(plan ? {
-        PostToolUse: hook(record, PLAN_TOOL_MATCHER),
-        SubagentStart: hook(record),
-        SubagentStop: hook(record),
-        CwdChanged: hook(record),
-      } : {}),
-    },
-    // set_plan (kunj's plugin, `kunj agent mcp`) never asks: it only writes the agent's own record
-    ...(plan ? { permissions: { allow: [SET_PLAN_TOOL_ID] } } : {}),
-  });
 }
 
 // The agents `kunj agent --agent <name>` knows. No name: agent.command. claude: agent.command when it
@@ -628,57 +515,13 @@ export const AGENT_NAMES = ['claude', 'antigravity'] as const;
 export function agentCommand(name: string | undefined, agent: { command?: string; antigravityCommand?: string } | undefined): string {
   const configured = agent?.command?.trim() || 'claude';
   if (name === undefined) return configured;
-  if (name === 'claude') return path.basename(configured.split(/\s+/)[0] ?? '') === 'claude' ? configured : 'claude';
+  if (name === 'claude') return isClaudeCommand(configured) ? configured : 'claude';
   if (name === 'antigravity') return agent?.antigravityCommand?.trim() || 'agy';
   throw new AgentError('unknown-agent', `Unknown agent ${JSON.stringify(name)}. --agent takes ${AGENT_NAMES.join(' or ')}.`);
 }
 
-// The first prompt for a claude command: the brief's copy read by the shell tmux runs the command
-// through, single-quoted (a path in $HOME may hold any character but NUL)
-// fish has no `$(...)` before 3.4 and splits `(...)` on newlines: `string collect` keeps it one argument.
-export function withAgentPrompt(command: string, promptFile: string | null, shell = loginShell()): string {
-  if (!promptFile) return command;
-  const quoted = `'${promptFile.replace(/'/g, "'\\''")}'`;
-  const read = path.basename(shell) === 'fish' ? `(cat ${quoted} | string collect)` : `"$(cat ${quoted})"`;
-  return `${command.trim()} ${read}`;
-}
-
-export function isClaudeCommand(command: string): boolean {
-  return path.basename(command.trim().split(/\s+/)[0] ?? '') === 'claude';
-}
-
 export function agentPromptFile(kunjDir: string, session: string): string {
   return path.join(kunjDir, 'agent-prompts', `${session}.md`);
-}
-
-// `command` with the hooks appended when it is claude (the setting agent.hooks, default on)
-export function withAgentHooks(command: string, _stateFile: string, enabled: boolean, plan = false, nudge?: string): string {
-  if (!enabled) return command;
-  const first = command.trim().split(/\s+/)[0] ?? '';
-  if (path.basename(first) !== 'claude') return command;
-  return `${command.trim()} --settings '${claudeHookSettings(plan, nudge).replace(/'/g, "'\\''")}'`;
-}
-
-// `command` with kunj's Claude Code plugin (its skills, e.g. /kunj:handoff) when it is claude and the
-// plugin is in this install. The path is single-quoted for the shell tmux runs the command through.
-/**
- * What every claude kunj starts is told, so its work shows as steps in `kunj agent plan` and the
- * workspace app's Overview (`agent.taskList`). No single quote: it goes in a shell word.
- */
-export const TASK_LIST_PROMPT = 'This session runs under kunj, which shows the user your plan as a line of steps. When you start '
-  + 'on something, even short work, call the set_plan tool (kunj) with a basic plan: two to six short steps, a few words '
-  + 'each (one step is fine for a quick job or a question), and the index of the step you are on. Call it again when you '
-  + 'move to the next step or the plan changes; each call replaces the whole plan. Do not call it when nothing changed.';
-
-/** Appends `--append-system-prompt` with TASK_LIST_PROMPT to a claude command. */
-export function withAgentTaskList(command: string, on: boolean): string {
-  if (!on || !isClaudeCommand(command)) return command;
-  return `${command.trim()} --append-system-prompt '${TASK_LIST_PROMPT.replace(/'/g, "'\\''")}'`;
-}
-
-export function withAgentPlugin(command: string, pluginDir: string | null): string {
-  if (!pluginDir || !isClaudeCommand(command)) return command;
-  return `${command.trim()} --plugin-dir '${pluginDir.replace(/'/g, "'\\''")}'`;
 }
 
 export function readAgentState(stateFile: string): AgentHookState | null {

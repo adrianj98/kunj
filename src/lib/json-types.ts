@@ -20,6 +20,9 @@ export interface ErrorJson {
   error: string | { code: string; message: string };
 }
 
+/** An agent CLI kunj knows (`kunj agent --agent <name>`) */
+export type AgentKind = 'claude' | 'antigravity';
+
 /**
  * The agent session of a worktree or container. `running` is null when it could not be determined.
  * `state` is what the Claude Code hooks kunj installs last wrote: 'waiting' when the agent waits for
