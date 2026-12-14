@@ -18,6 +18,9 @@ The command is on the [fast path](/architecture/fast-path.md).
 The container equivalent is `kunj ct agent` ([container agents](/containers/container-agents.md)), which
 shares `agentArgv()`, `withAgentHooks()` and `checkShellSessionId()`.
 
+State, resume, plan and skills work for Claude Code only. The design that brings them to the Antigravity CLI
+through one adapter per agent is `docs/specs/antigravity-agent.md` (not built).
+
 # Command
 
 | Form | Behaviour |

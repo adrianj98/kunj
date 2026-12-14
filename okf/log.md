@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-14 (Antigravity design)
+* `features/worktree-agents.md`: points at the design for Antigravity as a first-class agent (nothing built yet).
+
 ## 2026-12-12 (/blueprint skill)
 * `containers/blueprints.md`: the `/blueprint` skill writes the blueprint from `init` plus the project's own build files, keeping secrets out.
 

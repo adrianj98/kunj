@@ -29,6 +29,7 @@ page only says where each thing stands.
 | [search.md](search.md) | `kunj search`: worktrees (default), branches, containers, commits and work logs; `SearchJson`; the workspace app's Search panel | Shipped (CLI, workspace app); VS Code to do |
 | [language-servers.md](language-servers.md) | Language servers for the workspace app's editor: `kunj lsp`, the Swift bridge and URI guard, start/stop/cap lifecycle using servers' disk caches | Shipped (the diff still searches) |
 | [agent-handoff.md](agent-handoff.md) | `/handoff` skill: a brief from the conversation, a new worktree, a detached agent with the brief as its prompt, opened in the workspace app; `kunj agent start --detach --prompt-file --open-in-app`, `kunj install skill` | Shipped |
+| [antigravity-agent.md](antigravity-agent.md) | Antigravity (`agy`) with everything Claude Code has in kunj: an adapter per agent, a plugin loaded per session, waiting state, resume, plan, handoff, containers | Designed |
 | [github-clone.md](github-clone.md) | `kunj repos github` / `kunj repos clone`, `repos.cloneDir`/`repos.cloneBare`, the workspace app's Clone from GitHub sheet | Shipped (CLI, workspace app) |
 | [cloud-machines.md](cloud-machines.md) | A small VM per session behind a coordinator (`kunj serve --machines`, auto-started locally or always-on in the cloud for several clients) from a pluggable `MachineProvider` (Google Cloud first): lifecycle, labels as state, wake on act, idle loop, token pairing, proxy, golden image, `container.caches`, `kunj machine`, phases | Phases 0–2 shipped and run on a real project (`kunj ct` on a branch's machine through the coordinator, wake on act, idle loop); golden image and `container.caches` shipped; listings, prune, hooks and phase 4 to do |
 | [google-cloud-containers.md](google-cloud-containers.md) | Google Cloud notes for the first provider: machine shape, IAP tunnel, suspend/resume, caching, cost | Notes written |
@@ -172,6 +173,7 @@ page only says where each thing stands.
 
 | Work | Spec | Notes |
 | --- | --- | --- |
+| Antigravity as a first-class agent, phases 1–6 (adapter; state, resume, prompt; plan and skills; workspace app; containers; permission prompts) | [antigravity-agent.md](antigravity-agent.md#order-of-work) | Designed 2026-12-14 from probes of agy 1.5.30; the container login needs a spike |
 | Remote parity G3, G6–G8, G10–G12: a branch on a remote works like a local worktree (G1, G2, G4, G5, G9 done) | [remote-parity.md](remote-parity.md#order-of-work) | Gap analysis 2026-12-01, alertd-core as the example; trying G1/G2 on alertd-core 2026-12-03 |
 | Agent overview follow-ups: a link for forked conversations | [agent-overview.md](agent-overview.md#status) | — |
 | Search in the VS Code extension: a quick pick over `kunj search --json` | [search.md](search.md) | — |

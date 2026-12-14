@@ -2362,3 +2362,12 @@ The user asked to be able to choose a remote in the app when remotes are availab
   Why: the user asked for a skill that generates a blueprint for the current repo and how it deals with secrets.
 - src/lib/skills.ts: `blueprint` added to `KUNJ_SKILLS` so `kunj install skill` copies it.
 - Docs: docs/specs/blueprints.md (status row, skill section, code map), specs README, okf, docs-site blueprints page.
+
+## 2026-12-14 Design: Antigravity as a first-class agent
+
+- docs/specs/antigravity-agent.md: the design. One `AgentAdapter` per agent CLI, and a kunj plugin for `agy` loaded per
+  session with `--add-dir`, whose hooks write the state, resume and plan files kunj already reads. Six phases.
+  Why: the user asked how to make Antigravity equal to Claude in kunj.
+- Based on probes of agy 1.5.30 (hooks, MCP `set_plan`, resume, subagents), not only its docs. Open: permission
+  prompts have no hook, and a container has no way to use the user's Antigravity plan login.
+- docs/specs/README.md (spec and to-do lines), okf (pointer and log).
