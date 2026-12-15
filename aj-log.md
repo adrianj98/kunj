@@ -17,6 +17,8 @@ back as another worktree without its agent.
   Last used is when you last typed there, so a busy agent does not make rows jump; ⌘ shortcuts do not count.
 - By name, repositories are now alphabetical too (they were in the order kunj last saw them).
 - Fix: that menu's button had no icon until it was opened once.
+- Fix (review): a worktree in a rebase when the new app first starts takes over its old saved tabs once the rebase
+  ends; it was marked as done while detached and lost them.
 
 ## 2026-12-14 — Antigravity as a full agent (phases 1–4)
 

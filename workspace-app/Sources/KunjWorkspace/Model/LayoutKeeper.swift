@@ -121,7 +121,8 @@ final class LayoutKeeper {
 
     /// A worktree's entry saved by a build that kept them by branch becomes its own.
     private func adoptBranchEntry(_ env: Environment) {
-        guard env.kind == .worktree, adopted.insert(env.id).inserted, !env.detached else { return }
+        // a detached one is looked up when it is back on a branch
+        guard env.kind == .worktree, !env.detached, adopted.insert(env.id).inserted else { return }
         layouts.adopt(repo: env.repo.dirName, fallback: env.repo.name,
                       from: layoutKey(kind: env.kind, branch: env.branch), to: key(env))
     }
