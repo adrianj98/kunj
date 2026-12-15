@@ -1,20 +1,18 @@
 name: Apps
 
-# Builds the two Mac apps exactly as the release does, on the release's runner, so a source change
-# its Swift cannot compile fails here and not after a version tag is pushed. Only when an app
+# Builds the Workspace app exactly as the release does, on the release's runner, so a source change
+# its Swift cannot compile fails here and not after a version tag is pushed. Only when the app
 # changes: macOS runners are slow and cost ten times a Linux one.
 on:
   pull_request:
     branches: [main]
     paths:
       - 'workspace-app/**'
-      - 'macos-app/**'
       - '.github/workflows/apps.yml'
   push:
     branches: [main]
     paths:
       - 'workspace-app/**'
-      - 'macos-app/**'
       - '.github/workflows/apps.yml'
   workflow_dispatch:
 
@@ -45,16 +43,3 @@ jobs:
         if: failure()
         working-directory: workspace-app
         run: grep -n "error:" .build/bundle-build.log || tail -n 100 .build/bundle-build.log || true
-
-  macos-app:
-    name: Build macOS app
-    # Keep in step with the macos-app job in release.yml
-    runs-on: macos-15
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build Kunj.app (unsigned)
-        working-directory: macos-app
-        run: scripts/bundle.sh

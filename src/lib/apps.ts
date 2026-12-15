@@ -1,7 +1,6 @@
-// Installing the companion apps - the VS Code extension, the macOS menu bar
-// app and the Workspace app - from the GitHub release assets the release
-// workflow attaches (kunj-worktrees-<version>.vsix, Kunj-macos-<version>.zip
-// and Kunj-workspace-<version>.zip).
+// Installing the companion apps - the VS Code extension and the Workspace app -
+// from the GitHub release assets the release workflow attaches
+// (kunj-worktrees-<version>.vsix and Kunj-workspace-<version>.zip).
 
 import { execFile } from 'child_process';
 import * as fs from 'fs';
@@ -14,24 +13,17 @@ const execFileAsync = promisify(execFile);
 
 export const RELEASES_REPO = 'adrianj98/kunj';
 export const VSCODE_EXTENSION_ID = 'kunj.kunj-worktrees';
-export const MAC_APP_NAME = 'Kunj.app';
 export const WORKSPACE_APP_NAME = 'Kunj Workspace.app';
 
-export type CompanionApp = 'vscode' | 'macos' | 'workspace';
-export type MacAppName = typeof MAC_APP_NAME | typeof WORKSPACE_APP_NAME;
+export type CompanionApp = 'vscode' | 'workspace';
 
 export const COMPANION_APPS: Record<CompanionApp, { label: string; asset: RegExp }> = {
   vscode: { label: 'VS Code extension (Kunj Worktrees)', asset: /^kunj-worktrees-.*\.vsix$/ },
-  macos: { label: 'macOS menu bar app (Kunj.app)', asset: /^Kunj-macos-.*\.zip$/ },
   workspace: { label: 'Kunj Workspace app', asset: /^Kunj-workspace-.*\.zip$/ },
 };
 
-// The bundle each macOS companion app installs, and the executable to quit
-// before replacing it
-export const MAC_APPS: Record<Exclude<CompanionApp, 'vscode'>, { app: MacAppName; executable: string }> = {
-  macos: { app: MAC_APP_NAME, executable: 'KunjBar' },
-  workspace: { app: WORKSPACE_APP_NAME, executable: 'KunjWorkspace' },
-};
+// The Workspace app's executable, quit before the app is replaced
+const WORKSPACE_APP_EXECUTABLE = 'KunjWorkspace';
 
 export interface ReleaseAsset {
   tag: string;
@@ -127,7 +119,7 @@ export async function installVscodeExtension(vsixPath: string, editor?: string):
 }
 
 // ---------------------------------------------------------------------------
-// macOS app
+// Workspace app (macOS)
 // ---------------------------------------------------------------------------
 
 // /Applications when it is writable, otherwise ~/Applications
@@ -142,16 +134,15 @@ export function macAppDestination(): string {
 
 const APPLICATION_DIRS = () => ['/Applications', path.join(os.homedir(), 'Applications')];
 
-export function installedMacApp(app: MacAppName = MAC_APP_NAME, dirs: string[] = APPLICATION_DIRS()): string | null {
+export function installedWorkspaceApp(dirs: string[] = APPLICATION_DIRS()): string | null {
   for (const dir of dirs) {
-    const candidate = path.join(dir, app);
+    const candidate = path.join(dir, WORKSPACE_APP_NAME);
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
 }
 
-export interface InstallMacAppOptions {
-  app?: MacAppName; // the bundle in the zip and in Applications (default Kunj.app)
+export interface InstallWorkspaceAppOptions {
   launch?: boolean; // open it afterwards (default true)
   quit?: boolean; // quit a running copy first (default true)
   dirs?: string[]; // where to look for and install it; tests only (default /Applications, ~/Applications)
@@ -159,27 +150,25 @@ export interface InstallMacAppOptions {
 
 // Unzip the app into place, replacing (and quitting) any existing copy,
 // clear the download quarantine (the app is not notarized) and launch it.
-export async function installMacApp(zipPath: string, options: InstallMacAppOptions = {}): Promise<string> {
+export async function installWorkspaceApp(zipPath: string, options: InstallWorkspaceAppOptions = {}): Promise<string> {
   if (process.platform !== 'darwin') {
-    throw new UserError('The macOS apps only run on macOS.', 'On this system install the VS Code extension: `kunj install vscode`.');
+    throw new UserError('The Workspace app only runs on macOS.', 'On this system install the VS Code extension: `kunj install vscode`.');
   }
-  const app = options.app ?? MAC_APP_NAME;
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'kunj-app-'));
   try {
     await execFileAsync('/usr/bin/ditto', ['-x', '-k', zipPath, staging]);
-    const built = path.join(staging, app);
+    const built = path.join(staging, WORKSPACE_APP_NAME);
     if (!fs.existsSync(built)) {
-      throw new UserError(`${app} not found in ${path.basename(zipPath)}.`, 'The download looks incomplete: run `kunj install` again.');
+      throw new UserError(`${WORKSPACE_APP_NAME} not found in ${path.basename(zipPath)}.`, 'The download looks incomplete: run `kunj install` again.');
     }
 
-    const installed = installedMacApp(app, options.dirs);
+    const installed = installedWorkspaceApp(options.dirs);
     const destDir = installed ? path.dirname(installed) : options.dirs ? options.dirs[0] : macAppDestination();
     fs.mkdirSync(destDir, { recursive: true });
-    const dest = path.join(destDir, app);
+    const dest = path.join(destDir, WORKSPACE_APP_NAME);
 
     if (options.quit !== false) {
-      const executable = Object.values(MAC_APPS).find(a => a.app === app)?.executable;
-      if (executable) await execFileAsync('/usr/bin/pkill', ['-x', executable]).catch(() => undefined);
+      await execFileAsync('/usr/bin/pkill', ['-x', WORKSPACE_APP_EXECUTABLE]).catch(() => undefined);
     }
     fs.rmSync(dest, { recursive: true, force: true });
     await execFileAsync('/usr/bin/ditto', [built, dest]);

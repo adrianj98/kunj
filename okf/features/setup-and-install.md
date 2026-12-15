@@ -1,7 +1,7 @@
 ---
 type: Feature
 title: Setup and Install
-description: kunj setup, the interactive onboarding (shell aliases, Jira, secret import, companion apps), and kunj install, which downloads the VS Code extension and macOS apps from GitHub releases.
+description: kunj setup, the interactive onboarding (shell aliases, Jira, secret import, companion apps), and kunj install, which downloads the VS Code extension and the workspace app from GitHub releases.
 resource: src/commands/setup.ts
 tags: [feature, onboarding, install, companion-apps]
 timestamp: 2026-10-25T00:00:00Z
@@ -10,8 +10,8 @@ timestamp: 2026-10-25T00:00:00Z
 # Overview
 
 `kunj setup` (`src/commands/setup.ts`) is the first-run wizard. `kunj install` (`src/commands/install.ts`
-over `src/lib/apps.ts`) installs the three companion apps - the [VS Code extension](/apps/vscode-extension.md),
-the [macOS menu bar app](/apps/macos-app.md) and the [Workspace app](/apps/workspace-app.md) - from the
+over `src/lib/apps.ts`) installs the two companion apps - the [VS Code extension](/apps/vscode-extension.md)
+and the [Workspace app](/apps/workspace-app.md) - from the
 GitHub release assets that the [release workflow](/architecture/release-process.md) attaches. Setup ends
 by offering the same install.
 
@@ -34,14 +34,13 @@ Note: the `kclean` alias points at `kunj clean`, which is not a registered comma
 
 # kunj install
 
-`kunj install [vscode|macos|workspace|all]` with `--release <version>`, `--editor <cli>`, `-y/--yes`.
+`kunj install [vscode|workspace|all]` with `--release <version>`, `--editor <cli>`, `-y/--yes`.
 Without an argument it shows a checkbox list (already installed apps are marked "update" and unchecked);
 `--yes` or `all` installs every available app. On non-macOS only `vscode` is available.
 
 | App | Release asset pattern | Installed as |
 |-----|-----------------------|--------------|
 | `vscode` | `/^kunj-worktrees-.*\.vsix$/` | `<editor> --install-extension <vsix> --force` (`editorCli()`: first word of `--editor`, default `code`); id `kunj.kunj-worktrees` |
-| `macos` | `/^Kunj-macos-.*\.zip$/` | `Kunj.app` (executable `KunjBar`) |
 | `workspace` | `/^Kunj-workspace-.*\.zip$/` | `Kunj Workspace.app` (executable `KunjWorkspace`) |
 
 ```
@@ -50,14 +49,13 @@ findReleaseAsset(app, version)           GET api.github.com/repos/adrianj98/kunj
                else the newest release that has the asset
 downloadAsset() ──> temp dir
 vscode: installVscodeExtension()
-macOS:  installMacApp(): ditto -x -k into staging ──> pkill -x <executable> ──> replace the existing
+macOS:  installWorkspaceApp(): ditto -x -k into staging ──> pkill -x KunjWorkspace ──> replace the existing
         copy (or install to /Applications if writable, else ~/Applications) ──> ditto ──>
         xattr -dr com.apple.quarantine (not notarized) ──> open
 ```
 
 A version without the asset prints which release was used instead. With no release at all the error
-says how to build from source (`macos-app/scripts/bundle.sh --install`,
-`workspace-app/scripts/bundle.sh --install`, `vscode-extension && npm run install-local`).
+says how to build from source (`workspace-app/scripts/bundle.sh --install`, `vscode-extension && npm run install-local`).
 `--json` prints `{ success, results: [{ app, success, release?, path?, error? }] }`; any failure sets
 exit code 1.
 
@@ -74,7 +72,7 @@ and by the detached auto-forwarder in `src/lib/container/autoforward.ts` ([Forwa
 
 * [Shell Integration](/features/shell-integration.md) - completion and prompt setup (separate from `setup`)
 * [Release Process](/architecture/release-process.md) - where the assets come from
-* [VS Code Extension](/apps/vscode-extension.md), [macOS App](/apps/macos-app.md), [Workspace App](/apps/workspace-app.md)
+* [VS Code Extension](/apps/vscode-extension.md), [Workspace App](/apps/workspace-app.md)
 * [Secrets Overview](/secrets/overview.md)
 
 # Citations

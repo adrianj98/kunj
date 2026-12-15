@@ -107,7 +107,6 @@ the remote side.
 * [PR Lookup Cache](/features/pr-lookup-cache.md) - why periodic refreshes do not hit the network
 * [Container Editor Open](/containers/editor-open.md) - `kunj ct open`
 * [JSON Contract](/architecture/json-contract.md)
-* [macOS Menu Bar App](/apps/macos-app.md) - the same feature set outside the editor
 * [Release Process](/architecture/release-process.md)
 
 # Citations

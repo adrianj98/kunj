@@ -21,7 +21,6 @@ page only says where each thing stands.
 | [blueprints.md](blueprints.md) | `.kunj/blueprint.json`, presets, `init`, snapshots built by `start`, host-made bundles | Shipped |
 | [container-phase-2.md](container-phase-2.md) | Sidecar services, `ct open`, `forward --auto`, `ct prune`, Docker-in-Docker, host MCP bridge | Shipped |
 | [workspace-ide.md](workspace-ide.md) | Phase 3: the workspace app and its CLI contract (`kunj agent`, `kunj events`, `kunj ct file`, JSON types) | Shipped (CLI contract and the native app v1) |
-| [organize-windows.md](organize-windows.md) | Organize Windows in the macOS menu bar app | Shipped |
 | [remote-containers.md](remote-containers.md) | `kunj serve` on the Docker host, `RemoteKunjBackend`, `kunj remote`, the wire protocol, auth over an SSH tunnel | Shipped (SSH to a real second machine not yet tried) |
 | [multi-remote-containers.md](multi-remote-containers.md) | A repository's containers across this Mac and several remotes: `ct list` and branch lookup ask every one; the workspace app's remote picker | Listing across the fleet and the workspace app's "Run on" picker shipped; branch lookup and events not started |
 | [tmux-sessions.md](tmux-sessions.md) | `kunj sessions`: kunj's tmux sessions with owner, attached terminals, CPU, memory, orphans; `kill`; the workspace app's Sessions window | Shipped |
@@ -40,6 +39,7 @@ page only says where each thing stands.
 
 | Work | Spec | Commits |
 | --- | --- | --- |
+| Menu bar app (`macos-app/`, Kunj.app) removed, with its Organize Windows feature, `kunj install macos` and its CI and release jobs; the Workspace app is the macOS app | — | (this commit) |
 | Worktrees are identified by path, not branch: a checkout, a branch swap or a rebase (detached HEAD) keeps the row, tabs, agents, shells and saved conversations; a worktree on a branch another one's agent is named after starts its own | [tmux-sessions.md](tmux-sessions.md) | 04151d5 |
 | Workspace app sidebar: group by repository or not at all, sort by name or last used (list menu beside the search, View menu) | [workspace-ide.md](workspace-ide.md) | 04151d5 |
 | `/blueprint` skill: Claude writes `.kunj/blueprint.json` from `init` plus README, CI, compose and Dockerfiles; secrets by name only, routed to `kunj secret` | [blueprints.md](blueprints.md#the-blueprint-skill) | (this commit) |
@@ -168,9 +168,7 @@ page only says where each thing stands.
 
 ## In progress
 
-| Work | Spec | Notes |
-| --- | --- | --- |
-| Containers in the VS Code extension and the macOS app | [containers-in-apps.md](containers-in-apps.md) | CLI 4d99265, 60206aa; extension df59f3f; macOS app shipped. Left: try both against a live container; refresh on `kunj events` |
+Nothing.
 
 ## To do
 
@@ -181,7 +179,7 @@ page only says where each thing stands.
 | Agent overview follow-ups: a link for forked conversations | [agent-overview.md](agent-overview.md#status) | — |
 | Search in the VS Code extension: a quick pick over `kunj search --json` | [search.md](search.md) | — |
 | Cloud machines review follow-ups (plausible, not run): `machine.bootTimeoutMs` (300 s) starts before the bootstrap has installed anything, so a slow first boot may time out; a serve restart between a lost pairing reply and its retry still strands the machine; `--idle-exit` is reset by unauthorized requests; `coordinator stop` trusts a pid; the local coordinator's start lock has a three-command window while a stale lock is taken over | [cloud-machines.md](cloud-machines.md#the-coordinator) | From the adversarial reviews and the real runs |
-| Cloud machines, what is left: the registry copy (`machine.registry`: snapshot push and pull, needs image push/pull in `ContainerBackend`); `Ec2Provider` on a real AWS account; machine rows in the VS Code extension and the menu bar app; the golden image in `kunj ct blueprint status`; containers on machines in the `kunj events` container stream; `SshFleetProvider`; the opt-in `*.gce.test.ts` suite; the machine-side idle timer seen firing on a real machine (needs no coordinator running for 45 minutes) | [cloud-machines.md](cloud-machines.md#plan) | `kunj ct start --remote machines` works end to end on `kunj-dev` |
+| Cloud machines, what is left: the registry copy (`machine.registry`: snapshot push and pull, needs image push/pull in `ContainerBackend`); `Ec2Provider` on a real AWS account; machine rows in the VS Code extension; the golden image in `kunj ct blueprint status`; containers on machines in the `kunj events` container stream; `SshFleetProvider`; the opt-in `*.gce.test.ts` suite; the machine-side idle timer seen firing on a real machine (needs no coordinator running for 45 minutes) | [cloud-machines.md](cloud-machines.md#plan) | `kunj ct start --remote machines` works end to end on `kunj-dev` |
 | Remote containers: end a remote terminal's process when its client leaves | [remote-containers.md](remote-containers.md) | Confirmed 2026-11-16: closing the hijacked exec connection does not hang up the pty, so a closed remote shell or `tmux attach` client stays in the container and the server polls 30 s. Needs a kill of exactly that process (not the tmux server); not designed |
 | Copy the safe parts of `~/.claude` into containers | [container-system.md](container-system.md#roadmap) | — |
 | `kunj` inside the container | [container-system.md](container-system.md#roadmap) | — |

@@ -16,7 +16,7 @@ column). Background environments keep their terminals alive. It sits beside VS C
 and `kunj ct open` hand off to the editor.
 
 It is AppKit + SwiftTerm, with Monaco in WKWebViews, built as a SwiftPM package (macOS 14+, Swift 5
-language mode). It is the third consumer of the [JSON contract](/architecture/json-contract.md). It runs
+language mode). It is the second consumer of the [JSON contract](/architecture/json-contract.md). It runs
 `kunj … --json` with `cwd` set to the repository root and the branch named. It never imports kunj or runs
 `docker`, and runs `git` read-only with `GIT_OPTIONAL_LOCKS=0`. Its only state is UI layout in
 `~/.kunj/<repo>/workspace.json` plus the user defaults `kunjCommand`, `theme` and `showChanges`.
@@ -151,7 +151,7 @@ against `docs/workspace-app/design/mockups/warm.png`.
 * [Worktree Agents](/features/worktree-agents.md), [Persistent Shells](/features/persistent-shells.md), [Container Agents](/containers/container-agents.md)
 * [Container Files](/containers/files.md), [Env and Status](/containers/env-and-status.md)
 * [JSON Contract](/architecture/json-contract.md)
-* [macOS Menu Bar App](/apps/macos-app.md), [VS Code Extension](/apps/vscode-extension.md)
+* [VS Code Extension](/apps/vscode-extension.md)
 * [Testing](/architecture/testing.md), [Release Process](/architecture/release-process.md)
 
 # Citations

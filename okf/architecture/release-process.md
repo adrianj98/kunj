@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Release Process
-description: How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the two macOS apps as assets), plus the GitHub Pages deploy.
+description: How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the workspace app as assets), plus the GitHub Pages deploy.
 resource: .github/workflows/release.yml
 tags: [architecture, release, ci, github-actions, npm, versioning]
 timestamp: 2026-10-25T00:00:00Z
@@ -11,7 +11,7 @@ timestamp: 2026-10-25T00:00:00Z
 
 Releases are tag-driven. Pushing a tag `vX.Y.Z` (or running the Release workflow by hand with a
 version) builds and tests the CLI, publishes it to npm, packages the VS Code extension and creates a
-GitHub release; two macOS jobs then attach the menu bar app and the workspace app. The version in
+GitHub release; a macOS job then attaches the workspace app. The version in
 `package.json` on `main` stays `1.0.0`: the workflow rewrites it during the release, which is why the
 CLI reads its version at runtime.
 
@@ -50,11 +50,10 @@ release step creates the tag on the selected ref). Permissions `contents: write`
 | Job | Runner | Steps |
 |-----|--------|-------|
 | `release` | `ubuntu-latest`, Node 20 | Extract version; `npm ci`; build; test; `npm version`; `npm publish --access public` with `NPM_TOKEN` (`continue-on-error`); build the VS Code extension in `vscode-extension/` (`npm ci`, `npm version`, `npm run package`); create the GitHub release (`softprops/action-gh-release@v1`, generated notes, `vscode-extension/*.vsix` attached); finally fail the job if npm publish failed |
-| `macos-app` | `macos-15` | `needs: release`, runs when the GitHub release step succeeded (even if npm failed); `macos-app/scripts/bundle.sh`, zip `build/Kunj.app` as `Kunj-macos-<version>.zip`, attach |
-| `workspace-app` | `macos-15` | Same condition; `npm ci` in `workspace-app/web`, `workspace-app/scripts/bundle.sh`, zip `build/Kunj Workspace.app` as `Kunj-workspace-<version>.zip`, attach |
+| `workspace-app` | `macos-15` | `needs: release`, runs when the GitHub release step succeeded (even if npm failed); `npm ci` in `workspace-app/web`, `workspace-app/scripts/bundle.sh`, zip `build/Kunj Workspace.app` as `Kunj-workspace-<version>.zip`, attach |
 
-A broken npm token therefore never blocks the GitHub release or the app builds, and a failing macOS
-build never blocks npm. Both apps are unsigned and not notarized; the release notes tell users to
+A broken npm token therefore never blocks the GitHub release or the app build, and a failing macOS
+build never blocks npm. The app is unsigned and not notarized; the release notes tell users to
 clear the quarantine attribute.
 
 ## Asset names
@@ -62,7 +61,6 @@ clear the quarantine attribute.
 | Asset | Matched by (`COMPANION_APPS` in `src/lib/apps.ts`) |
 |-------|----------------------------------------------------|
 | `kunj-worktrees-<version>.vsix` | `/^kunj-worktrees-.*\.vsix$/` |
-| `Kunj-macos-<version>.zip` | `/^Kunj-macos-.*\.zip$/` |
 | `Kunj-workspace-<version>.zip` | `/^Kunj-workspace-.*\.zip$/` |
 
 `kunj install` downloads these from `adrianj98/kunj` releases (`RELEASES_REPO`), preferring the
@@ -91,7 +89,7 @@ deployed with `actions/deploy-pages@v4` (concurrency group `pages`). See [Docs S
 
 * [Testing](/architecture/testing.md)
 * [Setup and Install](/features/setup-and-install.md) - `kunj install`
-* [VS Code Extension](/apps/vscode-extension.md), [macOS App](/apps/macos-app.md), [Workspace App](/apps/workspace-app.md)
+* [VS Code Extension](/apps/vscode-extension.md), [Workspace App](/apps/workspace-app.md)
 * [Docs Site](/apps/docs-site.md)
 
 # Citations

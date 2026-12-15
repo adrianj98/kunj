@@ -9,7 +9,7 @@ timestamp: 2026-10-25T00:00:00Z
 
 # Overview
 
-The VS Code extension, the macOS menu bar app and the workspace app never import kunj; they run
+The VS Code extension and the workspace app never import kunj; they run
 `kunj <command> --json` and parse stdout. `src/lib/json-types.ts` declares those output shapes as
 TypeScript types. It has type-only imports and no runtime code, so fast-path commands import it freely.
 
@@ -85,7 +85,7 @@ Errors go to stdout with exit code 1, so a consumer reads one JSON document eith
 # Related Concepts
 
 * [Command System](/architecture/command-system.md)
-* [VS Code Extension](/apps/vscode-extension.md), [macOS App](/apps/macos-app.md), [Workspace App](/apps/workspace-app.md)
+* [VS Code Extension](/apps/vscode-extension.md), [Workspace App](/apps/workspace-app.md)
 * [Fast Path](/architecture/fast-path.md)
 
 # Citations

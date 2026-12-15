@@ -6,6 +6,8 @@ import starlight from '@astrojs/starlight';
 export default defineConfig({
   site: 'https://adrianj98.github.io',
   base: '/kunj/docs',
+  // The menu bar app is gone; its page held the `kunj repos` docs
+  redirects: { '/worktrees/macos-app': '/kunj/docs/worktrees/repositories/' },
   integrations: [
     starlight({
       title: 'kunj',

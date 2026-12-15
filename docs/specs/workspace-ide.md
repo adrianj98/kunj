@@ -78,7 +78,7 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   one list without headers (a row then names its repository, `sidebarPlace()`, and one `N more…` covers
   every repository), sorted by name or by last use. Last use is `BranchLayout.lastUsed`, when the user
   last typed in one of its tabs: unlike `lastActivity` an agent at work does not change it, so rows do
-  not move on their own. Repositories are ordered the same way, and in that order rows show that time. A row's right-click menu (`ActionRunner.rowMenu`) has the menu bar app's
+  not move on their own. Repositories are ordered the same way, and in that order rows show that time. A row's right-click menu (`ActionRunner.rowMenu`) has the
   row actions, opening into the panel: Open, New Shell, New Agent, New Antigravity Agent (worktrees
   only; `kunj agent --agent antigravity`, also Environment > Antigravity Agent ⌘⌥A, tab titled
   `antigravity`), Open in VS Code (and in a new
@@ -203,14 +203,14 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
 
 ### The CLI is the contract
 
-The app is the third consumer of `kunj … --json`, after the VS Code extension and the macOS app. It
+The app is the second consumer of `kunj … --json`, after the VS Code extension. It
 runs kunj subprocesses and never imports `src/lib/**` or `dist/lib/**` at runtime; it imports only the
 JSON types (`import type … from "kunj"`). Importing the library would bundle a second kunj at its own
 version, with its own config loading and hooks, and the GUI would soon do things the CLI cannot.
 
 - **Binary:** the `kunjCommand` default (`kunj`, or a command line such as `node /path/dist/index.js`;
   `-kunjCommand "…"` on the command line for one run) started through `/usr/bin/env` on a login-shell
-  `PATH` (as `macos-app/` does); `kunj -V` must meet `MIN_KUNJ_VERSION`, and `1.0.0` (an `npm link`ed
+  `PATH`; `kunj -V` must meet `MIN_KUNJ_VERSION`, and `1.0.0` (an `npm link`ed
   dev build) is accepted and labelled `dev`. env exiting 127 for kunj itself is `not-found`
   (`npm install -g kunj`); for what kunj's `#!` names (`env: node: …`, nvm not loaded) it is
   `command-failed` with that line, because installing kunj would not help. The version shows at the
@@ -306,7 +306,7 @@ Kunj Workspace.app
 └─ WKWebView ×2 (one process pool, one origin)  Monaco: the Changes diff, and the editor tabs
 ```
 
-**Package** `workspace-app/` (SwiftPM, no Xcode project, macOS 14+, like `macos-app/`):
+**Package** `workspace-app/` (SwiftPM, no Xcode project, macOS 14+):
 
 | Target | Holds | Depends on |
 | --- | --- | --- |
@@ -324,7 +324,7 @@ versions into `Resources/fonts` by `scripts/fetch-fonts.sh` and registered throu
 `Sources/KunjWorkspaceCore/Design/DesignTokens.swift` (committed; a test fails when they drift).
 `scripts/bundle.sh` builds `build/Kunj Workspace.app` (one `swift build --triple` per architecture,
 joined with `lipo`; ad-hoc signed; `--install` copies it to /Applications) and `scripts/test.sh` runs
-`swift test` (Swift Testing, not XCTest) with the same SDK fallback as `macos-app/`; both take
+`swift test` (Swift Testing, not XCTest) with an SDK fallback; both take
 `SCRATCH=<dir>` so parallel builds do not share a build directory. `workspace-app/README.md` documents
 the scripts, their variables and `fake-kunj`'s fixture naming rule.
 
@@ -509,7 +509,7 @@ button. Controls carry accessibility labels (the design's `aria-*` rules, in App
 (the spike's snapshot code), so the look can be compared against `warm.png` without a person.
 
 **Distribution:** a `workspace-app` job in the release workflow attaching `Kunj-workspace-<version>.zip`
-(ad-hoc signed, not notarized, like the macOS app); `kunj install workspace` finds it by name and
+(ad-hoc signed, not notarized); `kunj install workspace` finds it by name and
 installs it as `installMacApp()` does. `MIN_KUNJ_VERSION` is `1.3.0`, the first release after v1.2.0
 and so the first with the CLI contract; `1.0.0` (an `npm link`ed dev build) is accepted and shown as
 `dev`. The fonts' SIL Open Font License text ships in `Resources/fonts/` with them.
@@ -607,7 +607,7 @@ From the scaffold (Task 2):
 
 From `KunjCLI` (Task 3):
 
-- [ ] The login PATH is read with `printf … "$PATH"` in `$SHELL -l -i -c`, as `macos-app/` does; fish
+- [ ] The login PATH is read with `printf … "$PATH"` in `$SHELL -l -i -c`; fish
   expands a quoted `$PATH` with spaces, so a fish user gets only the fallback directories. Reading
   `/usr/bin/printenv PATH` between two marker lines would work in every shell.
 - [x] A discovery error is now the window's error state (Task 6), with `npm install -g kunj` under it.
@@ -743,7 +743,7 @@ From the final review:
   progress for `ct stop`/`ct open`, two non-token default colours in `TabBarView`, Swift 5 mode
   without strict concurrency, and `LayoutStore.save` writing while holding its lock.
 
-- [ ] Linux, and whether this app replaces `macos-app/` eventually.
+- [ ] Linux.
 - [ ] Multiple windows: tearing an environment out for a second monitor (v2).
 
 ## Plans

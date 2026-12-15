@@ -787,7 +787,7 @@ export function registerSession(options: RegisterSessionOptions): WorktreeSessio
 
   if (session) {
     // A heartbeat that changes nothing but lastSeen leaves the file alone while lastSeen is recent:
-    // every watcher of the file (editor windows, the menu bar app, kunj events) refreshes on a write
+    // every watcher of the file (editor windows, kunj events) refreshes on a write
     const seen = Date.parse(session.lastSeen);
     if (Number.isNaN(seen) || Date.now() - seen >= SESSION_TOUCH_MS) session.lastSeen = now;
     session.path = normalized;

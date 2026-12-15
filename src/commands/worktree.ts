@@ -539,7 +539,7 @@ export class WorktreeCommand extends BaseCommand {
   }
 
   // Progress for long-running actions. In --json mode it goes to stderr, where the
-  // macOS app shows it live, so stdout stays a single JSON document.
+  // Workspace app shows it live, so stdout stays a single JSON document.
   private progress(message: string): void {
     if (this.jsonMode) {
       process.stderr.write(message + '\n');

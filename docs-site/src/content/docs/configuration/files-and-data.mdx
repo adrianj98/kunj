@@ -67,7 +67,7 @@ the first time (see [Configuration](../overview/#coming-from-an-older-version)).
 | `secrets.enc` | Global [secrets](../secrets/), encrypted | `kunj secret --global` |
 | `presets/` | `<name>.sh` presets for [container blueprints](../../containers/overview/), used before the built-in ones | you |
 
-`repos.json` is what the [macOS app](../../worktrees/macos-app/) shows. A repository removed with
+`repos.json` is what the [Workspace app](../../workspace-app/) shows. A repository removed with
 `kunj repos remove` stays in the file marked `hidden`, so it does not come back the next time you
 run kunj there.
 
@@ -113,7 +113,7 @@ What deleting each one costs you:
 
 - `pr-cache.json`, `worktree-sessions.json`: nothing. They are rebuilt on the next run (open editor
   windows register again within a few minutes).
-- `repos.json`: the repository list in the macOS app, until kunj has run in each repository again.
+- `repos.json`: the repository list in the Workspace app, until kunj has run in each repository again.
   Hidden repositories come back.
 - `config.json` (either one): your settings. `kunj config --reset` does the same but keeps the file.
 - `branches.json`: branch descriptions, tags, notes and stash history. Your branches and stashes

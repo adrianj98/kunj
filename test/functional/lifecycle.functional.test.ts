@@ -30,7 +30,7 @@ describeFunctional('kunj ct (functional): lifecycle', () => {
         status: 'ok',
         agent: { running: false },
       });
-      // Every field the extension and the macOS app read is there
+      // Every field the extension and the Workspace app read is there
       expect(Array.isArray(entry!.services)).toBe(true);
       expect(Array.isArray(entry!.ports)).toBe(true);
       expect(Array.isArray(entry!.bridges)).toBe(true);

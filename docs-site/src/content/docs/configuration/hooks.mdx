@@ -200,7 +200,7 @@ kunj worktree add -c spike/try-bun --no-hooks
 ### With `--json`
 
 When a command runs with `--json`, hook output is sent to stderr and hooks get no standard input, so
-the JSON on stdout stays valid for whatever reads it (the VS Code extension and the macOS app run
+the JSON on stdout stays valid for whatever reads it (the VS Code extension and the Workspace app run
 kunj this way). Results such as `kunj worktree add --json` include a `hooks` array with each hook
 that ran, its command, status, exit code and duration.
 

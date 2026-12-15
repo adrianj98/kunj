@@ -2,6 +2,15 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-15 — Menu bar app removed
+
+Why: you asked to remove it from the repo; the Workspace app is the macOS app now.
+- Deleted `macos-app/` (and its Organize Windows spec), the `macos` choice of `kunj install`, the icon output
+  and the CI and release jobs that built `Kunj.app`.
+- `src/lib/apps.ts` knows one Mac app: `installWorkspaceApp()`, `installedWorkspaceApp()`.
+- `kunj repos` stays. Its user docs moved to their own page, Worktrees > Repositories; the old page redirects.
+- An installed /Applications/Kunj.app is not touched, and older releases still have the download.
+
 ## 2026-12-15 — Worktrees tracked by path; sidebar grouping and sorting
 
 Why: you asked to group and sort workspaces, and noticed that a worktree that changes branch disappears or comes

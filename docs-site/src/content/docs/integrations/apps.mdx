@@ -1,6 +1,6 @@
 ---
 title: Companion apps
-description: Install the VS Code extension, the macOS menu bar app and the Workspace app with kunj install.
+description: Install the VS Code extension and the Workspace app with kunj install.
 sidebar:
   order: 3
 ---
@@ -8,23 +8,20 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 import CommandReference from '../../../components/CommandReference.astro';
 
-Three apps work with your worktrees without a terminal:
+Two apps work with your worktrees without a terminal:
 
 - **Kunj Worktrees**, a VS Code extension that also works in VS Code-like editors such as Cursor.
   See [VS Code extension](../../worktrees/vscode-extension/).
-- **Kunj.app**, a macOS menu bar app (macOS 14 or later). See
-  [macOS app](../../worktrees/macos-app/).
 - **Kunj Workspace.app**, a window with every worktree and branch container, their terminals,
   agents and changes (macOS 14 or later). See [Workspace app](../../workspace-app/).
 
-All three run the `kunj` CLI for everything, so install kunj first. `kunj install` downloads them from
+Both run the `kunj` CLI for everything, so install kunj first. `kunj install` downloads them from
 the [GitHub releases](https://github.com/adrianj98/kunj/releases) and installs them. `kunj setup`
 offers the same choice at the end.
 
 ```bash
 kunj install            # choose from a checklist
 kunj install vscode     # just the extension
-kunj install macos      # just the menu bar app
 kunj install workspace  # just the Workspace app
 kunj install all -y     # everything available on this machine
 ```
@@ -37,10 +34,10 @@ kunj installs the apps from the release that matches your CLI version. If that r
 have the app, it uses the newest release that does and says so:
 
 ```text
-Looking for the macOS menu bar app (Kunj.app) in the GitHub releases...
+Looking for the Kunj Workspace app in the GitHub releases...
   1.0.0 has no Kunj download; using v1.2.0
-  Downloading Kunj-macos-1.2.0.zip (v1.2.0)...
-✓ Installed /Applications/Kunj.app v1.2.0 and launched it. Look for the branch icon in the menu bar.
+  Downloading Kunj-workspace-1.2.0.zip (v1.2.0)...
+✓ Installed /Applications/Kunj Workspace.app v1.2.0 and launched it.
 ```
 
 Use `--release 1.2.0` to install from a particular release. Running `kunj install` again updates
@@ -59,14 +56,14 @@ If the editor's CLI isn't on your `PATH`, kunj says so: in VS Code run **Shell C
 'code' command in PATH** from the command palette, then try again. Reload open VS Code windows
 afterwards to load the extension.
 
-## macOS apps
+## Workspace app
 
-Both macOS apps are unpacked into `/Applications`, or `~/Applications` when `/Applications` isn't writable
-(an existing copy is replaced where it is, after quitting it), and then launched. Look for the
-menu bar app's branch icon in the menu bar. `kunj install` only offers them on macOS.
+The app is unpacked into `/Applications`, or `~/Applications` when `/Applications` isn't writable
+(an existing copy is replaced where it is, after quitting it), and then launched. `kunj install` only
+offers it on macOS.
 
 <Aside type="note">
-The apps are not notarized by Apple. kunj clears the download quarantine flag so they open without a
+The app is not notarized by Apple. kunj clears the download quarantine flag so it opens without a
 Gatekeeper warning. If you download the zip by hand instead, right-click the app and choose
 **Open** the first time.
 </Aside>
@@ -77,6 +74,5 @@ If no release has an app yet, `kunj install` tells you to build it from a clone 
 
 ```bash
 cd vscode-extension && npm install && npm run install-local   # the VS Code extension
-cd macos-app && scripts/bundle.sh --install                   # the menu bar app
 cd workspace-app && scripts/bundle.sh --install               # the Workspace app
 ```

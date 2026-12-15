@@ -1,8 +1,8 @@
-# Containers in the VS Code extension and the macOS app
+# Containers in the VS Code extension
 
-Branch containers (`kunj ct`) shown and managed in the two older consumers of the CLI's JSON: the VS
-Code extension (`vscode-extension/`) and the menu bar app (`macos-app/`). The workspace app already
-has them ([workspace-ide.md](workspace-ide.md)).
+Branch containers (`kunj ct`) shown and managed in the VS Code extension (`vscode-extension/`). The
+workspace app has them too ([workspace-ide.md](workspace-ide.md)). The menu bar app this spec also
+covered was removed on 2026-12-15.
 
 ## Status
 
@@ -10,7 +10,6 @@ has them ([workspace-ide.md](workspace-ide.md)).
 | --- | --- |
 | CLI: `kunj worktree list --json --containers` | Shipped |
 | VS Code extension: container rows and actions | Shipped, tried against live containers |
-| macOS app: container rows and actions | Shipped, tried against live containers |
 | Refresh on `kunj events` | Shipped |
 
 ## Principle
@@ -61,7 +60,7 @@ The containers are listed (one `docker ps`, one status exec per running containe
 container module is imported lazily, only with `--containers`, so the plain listing stays on the fast
 path. Docker being down never fails the listing. `--no-status` skips the per-container exec too.
 
-The apps join nothing themselves: worktrees and containers are two lists, rows are ordered by branch
+The consumers join nothing themselves: worktrees and containers are two lists, rows are ordered by branch
 so a branch's two rows sit together, and a worktree row knows it has a container when a container with
 the same exact branch name exists (`feature/x` and `feature-x` stay distinct).
 
@@ -75,20 +74,11 @@ Ports are child rows of a running container (`localhost:3000 → 3000`); clickin
 `vscode.env.openExternal`. Setting `kunj.worktrees.showContainers` (default true) passes
 `--containers`. When Docker is unavailable the containers are just absent (no error popup).
 
-## macOS app
-
-Each repository's section lists worktree rows and container rows ordered by branch. A container row
-looks like a worktree row with a container glyph, the same status chips, and a context menu with the
-actions above; terminal actions open Terminal (the app's existing launcher) with the `kunj` command.
-`Show containers` in Settings (default on).
-
 ## Refresh
 
-Both apps keep their refreshes (timer, focus, the `~/.kunj` watchers) and also follow one long-lived
-`kunj events --json` child: the extension one per window with `--repo` for the repositories in the
-view (a new child when that set changes), the macOS app one for every known repository (a new child on
-a `repos` event, since `kunj events` resolves its repositories once). The child's stdin is held, so it
-dies with the app; an exited child is started again after 2 s, doubling to 60 s.
+The extension keeps its refreshes (timer, focus, the `~/.kunj` watchers) and also follows one long-lived
+`kunj events --json` child per window with `--repo` for the repositories in the view (a new child when
+that set changes). The child's stdin is held, so it dies with the window; an exited child is started again after 2 s, doubling to 60 s.
 
 | Event | Reaction |
 | --- | --- |
@@ -96,10 +86,10 @@ dies with the app; an exited child is started again after 2 s, doubling to 60 s.
 | `container` with a `repo` | refresh |
 | `container` with `repo: null` | ignored: `kunj events` reports every kunj container on the daemon, and another repository's (a functional test run, say) would refresh the view every second |
 | `hello` | refresh only after a restart (events from the gap are lost) |
-| `sessions`, `repos` | ignored (the file watchers refresh; `repos` restarts the macOS app's child) |
+| `sessions`, `repos` | ignored (the file watchers refresh) |
 
 Refreshes are debounced to one a second, because a container start is several Docker events.
-`EventFeed.swift` (KunjBarCore, tested) and `eventReaction()` in the extension's eventStream.ts decide.
+`eventReaction()` in the extension's eventStream.ts decides.
 
 ## Decisions
 

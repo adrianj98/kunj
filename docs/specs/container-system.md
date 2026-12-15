@@ -27,7 +27,7 @@ the host).*
 | `kunj ct file read\|write` (workspace files for the IDE) | Shipped | [workspace-ide.md](workspace-ide.md) |
 | Host MCP bridge (a browser on the Mac for the agent) | Shipped | [container-phase-2.md](container-phase-2.md) |
 | Workspace IDE (phase 3) | CLI contract shipped; app proposed | [workspace-ide.md](workspace-ide.md) |
-| Containers in the VS Code extension and the macOS app | In progress | [containers-in-apps.md](containers-in-apps.md) |
+| Containers in the VS Code extension | Shipped | [containers-in-apps.md](containers-in-apps.md) |
 | Remote Docker host (`kunj serve`, `RemoteKunjBackend`) | Shipped | [remote-containers.md](remote-containers.md) |
 | Cloud machines: a VM per branch session behind a coordinator (`kunj serve --machines`) from a pluggable `MachineProvider` (Google Cloud first) | Spec written | [cloud-machines.md](cloud-machines.md), [google-cloud-containers.md](google-cloud-containers.md) |
 | Secret manager (`kunj secret`, `kunj run`, delivery to containers and worktrees) | Shipped | [Secrets](#secrets) below |
@@ -257,7 +257,6 @@ mirrors, the summaries and `claudeTokenSetupSpec`) and the Containers section of
   did not want a second mechanism that copied without being asked. Nothing is copied by default.
 - Run `kunj` itself inside the container, with the user's kunj config minus sensitive settings.
 - Extra repos cloned next to the workspace (driveday's `../ideazone`).
-- Containers in the VS Code extension and the macOS app, reading `kunj ct list --json`.
 - Phase 3, the workspace IDE: [workspace-ide.md](workspace-ide.md).
 
 **Remote:** [remote-containers.md](remote-containers.md). `container.dockerContext` over SSH validated

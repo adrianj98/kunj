@@ -14,7 +14,7 @@ mode). It started as a branch switcher with auto-stash and AI commit messages (A
 into a manager for git worktrees, agent sessions in tmux, sandboxed per-branch Docker containers and
 an encrypted secrets vault.
 
-The CLI is the only component with logic. Three desktop/editor apps and a docs site sit around it;
+The CLI is the only component with logic. Two desktop/editor apps and a docs site sit around it;
 the apps never import kunj code, they run `kunj ... --json` and read the
 [published JSON contract](/architecture/json-contract.md).
 
@@ -26,16 +26,15 @@ the apps never import kunj code, they run `kunj ... --json` and read the
 | Container assets | `src/container/{sandbox,nethelper,sandbox-dind,presets}` | Docker build contexts and presets, copied to `dist/container` by `scripts/copy-container-assets.js` |
 | Web dashboard | `src/ui/` (`kunj ui`) | Express server rendering commands that declare a `ui` widget config |
 | VS Code extension | `vscode-extension/` | Separate npm package (esbuild), [VS Code Extension](/apps/vscode-extension.md) |
-| macOS menu bar app | `macos-app/` | SwiftUI `MenuBarExtra`, SwiftPM, [macOS App](/apps/macos-app.md) |
 | Workspace app | `workspace-app/` | AppKit + SwiftTerm + Monaco, [Workspace App](/apps/workspace-app.md) |
 | Docs and landing page | `docs-site/` (Astro Starlight), `site/` | Published to GitHub Pages, [Docs Site](/apps/docs-site.md) |
 
 # Runtime Topology
 
 ```
- VS Code extension   macOS menu bar app   Workspace app      shell / prompt / editor
-        \                   |                  |                     /
-         \__________ kunj <cmd> --json ________|____________________/
+ VS Code extension     Workspace app                       shell / prompt / editor
+        \                   |                                        /
+         \__________ kunj <cmd> --json _____________________________/
                             |              (kunj events --json: NDJSON stream)
                             v
                     kunj CLI (node dist/index.js)

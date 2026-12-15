@@ -160,14 +160,14 @@ Daily activity tracking in `~/.kunj/{reponame}/work-logs/`:
 - `kunj secret [set|import|list|get|rm|env|apply]` - Encrypted secrets (global, repo, branch) and where they go: host commands, worktree files, branch containers (see Secrets under Branch Containers)
 - `kunj run [--branch b] [--hold] -- <cmd…>` - Run a host command with the branch's host secrets in its environment
 - `kunj hooks [list|add|run|path]` - Inspect, scaffold and test hooks (see Hooks below)
-- `kunj repos [list|add|remove|prune|github|clone]` - Repositories kunj has been used in (used by the macOS app); `github` lists what the gh login can clone, `clone <owner/name>` clones into `repos.cloneDir` (bare with `repos.cloneBare`) and adds it (src/lib/github-repos.ts, docs/specs/github-clone.md)
+- `kunj repos [list|add|remove|prune|github|clone]` - Repositories kunj has been used in (used by the workspace app); `github` lists what the gh login can clone, `clone <owner/name>` clones into `repos.cloneDir` (bare with `repos.cloneBare`) and adds it (src/lib/github-repos.ts, docs/specs/github-clone.md)
 - `kunj sessions [list|kill] [--containers] [--orphans] [--container <c>]` - kunj's tmux sessions (host and, with `--containers`, in containers): owner worktree, attached terminals, CPU/memory, orphans (`worktree-gone`, `idle`); `kill` ends only kunj names (src/lib/sessions.ts, `SessionsJson`; spec docs/specs/tmux-sessions.md). Host agent/shell sessions carry the tmux user option `@kunj_worktree` (their worktree path) so they are found after a branch change
 - `kunj search <pattern> [paths…] [--in worktrees,branches,containers,commits,logs] [--all] [-i] [-F] [-w] [-b <branches>] [--current]` - Search every worktree (uncommitted work included) with `git grep`, and on request branches without a worktree, running branch containers, commit messages and work logs; `SearchJson` (src/lib/search.ts, docs/specs/search.md). On the fast path; the container module is loaded only for `--in containers`
 - `kunj lsp [list|run <language>] [--branch b]` - Language servers for the workspace app's editor: `list --json` (`LspListJson`: configured servers from `lsp.servers.<lang>` over the defaults typescript/swift/go/cpp, installed or not, restart class, lifecycle settings `lsp.*`), `run` starts one in the worktree with stdio passed through and its `cachePaths` added to info/exclude; codes `lsp-missing`, `lsp-unknown` (src/lib/lsp.ts, docs/specs/language-servers.md). On the fast path
 - `kunj events [--json] [--repo <path>...]` - Stream changes to worktrees, containers and agents as NDJSON (see Events below)
 - `kunj machine [setup|list|status|create|suspend|resume|stop|start|delete|prune|image|providers|coordinator] [branch] [--remote <coordinator>]` - Cloud machines, one per branch session, through a coordinator (local, auto-started, or a remote `kunj serve --machines`); `MachineListJson`, `MachineJsonResult`, codes `machine-*`, `provider-cli-missing`, `coordinator-*` (see Cloud machines under Remote Containers)
 - `kunj resources [--json]` - Everything kunj manages, wherever it is: containers, services, helpers, volumes, networks and images on this computer's Docker and every remote, cloud machines, golden images and the cache store of every coordinator (`ResourcesJson`, src/lib/resources.ts; read-only, wakes no machine; on the fast path). The workspace app's Window ▸ Resources shows it
-- `kunj install [vscode|macos|workspace|all]` - Download the VS Code extension / macOS app / Workspace app from the GitHub release and install them (also offered at the end of `kunj setup`); `kunj install skill` copies the packaged Claude Code skills (`claude-plugin/skills/{handoff,teleport,blueprint}`) to `~/.claude/skills/` (src/lib/skills.ts); `claude-plugin/` is also a Claude Code plugin that `kunj agent` loads into every claude it starts (`--plugin-dir`, `withAgentPlugin()`), so agents have `/kunj:handoff` without installing
+- `kunj install [vscode|workspace|all]` - Download the VS Code extension / Workspace app from the GitHub release and install them (also offered at the end of `kunj setup`); `kunj install skill` copies the packaged Claude Code skills (`claude-plugin/skills/{handoff,teleport,blueprint}`) to `~/.claude/skills/` (src/lib/skills.ts); `claude-plugin/` is also a Claude Code plugin that `kunj agent` loads into every claude it starts (`--plugin-dir`, `withAgentPlugin()`), so agents have `/kunj:handoff` without installing
 
 ## New Branches
 
@@ -189,7 +189,7 @@ the repository directory in a bare one. Bare repositories are supported througho
 fatals there, so ask git for `--git-common-dir` first. Pull requests are fetched in one `gh pr list` (or `glab mr list`) call and cached for 60s in `~/.kunj/pr-cache.json`; pass `--no-pr` to skip or `--fresh` to bypass the cache.
 `list --containers` adds the repository's branch containers (`containers: { available, message?, items }`,
 each a `kunj ct list --json` container plus its branch's `pullRequest` from the same `gh` call) for the
-extension and the macOS app, which show them as rows like worktrees (docs/specs/containers-in-apps.md).
+extension, which shows them as rows like worktrees (docs/specs/containers-in-apps.md).
 The container module is imported lazily only then, Docker is asked concurrently with git, and Docker
 being down gives `available: false`, never a failed listing.
 
@@ -205,7 +205,7 @@ The VS Code extension in `vscode-extension/` is a separate npm package (own `pac
 `ReposJson`, `ErrorJson`, `AgentStatusJson`, `AgentStopJson`, `FileReadJson`, `FileWriteJson`, `EventJson`, `SearchJson`, `ConfigSchemaJson`, `ConfigSetJson`, `ConfigUnsetJson`) are the
 published, type-only JSON contract (`types` in package.json; consumers import `from 'kunj'`). Commands build their
 JSON against these types (`satisfies` or a type annotation) so the compiler checks it, and fields are only ever added, never renamed or
-removed. Consumers: the VS Code extension, the macOS app and the workspace app. Errors in `--json` mode are
+removed. Consumers: the VS Code extension and the workspace app. Errors in `--json` mode are
 `{ error: { code, message } }` when the error has a string `jsonCode`, else `{ error: "<message>" }`; `kunj ct`
 always prints the object shape. `kunj events --json` is the NDJSON change stream, `kunj ct file read|write` the
 container file access.
@@ -553,7 +553,7 @@ self-suspend.ts, the provider's `selfSuspendScript()`), for when no coordinator 
 Tests: `FakeProvider`, a conformance suite every provider runs, and proxy.test.ts (a coordinator serve in front of a
 machine serve, in process).
 
-## Repository Registry & macOS App
+## Repository Registry
 
 `~/.kunj/{reponame}/` does not record where a repository lives, so src/lib/repos.ts keeps
 `~/.kunj/repos.json` (root, git common dir, name, bare, hidden, lastSeen). A repository is recorded
@@ -562,20 +562,10 @@ when `getKunjDir()` first resolves it, by `kunj worktree list` and by `kunj work
 hour old, because it sits on the fast path. `kunj repos remove` hides an entry rather than deleting it,
 so running kunj there again does not bring it back; `kunj repos add` un-hides it.
 
-The menu bar app in `macos-app/` (SwiftUI `MenuBarExtra`, macOS 14+, SwiftPM, no Xcode project) is the
-second consumer of the CLI's JSON: it reads `kunj repos --json`, runs `kunj worktree list --json` per
-repository, and uses `worktree open|add|remove|prune|pr`, `list --all` and `repos add|remove`. It
-resolves `PATH` from a login shell because apps launched from Finder do not get one. Build it with
-`macos-app/scripts/bundle.sh` (`--install` copies it to /Applications); the script retries with an
-older SDK because the Command Line Tools' newest SDK lacks the SwiftUI macro plugin. It is ad-hoc
-signed, not notarized. The release workflow's `macos-app` job attaches `Kunj-macos-<version>.zip`
-next to the `.vsix`; `kunj install` (src/lib/apps.ts) finds those assets by name pattern, preferring
-the release matching the CLI version, so keep the asset names in step with it.
-
 ## Workspace App
 
 `workspace-app/` (AppKit + SwiftTerm, Monaco in two WKWebViews, macOS 14+, SwiftPM, no Xcode project) is
-the third consumer of the CLI's JSON: one window listing every worktree and branch container of the repos
+the second consumer of the CLI's JSON: one window listing every worktree and branch container of the repos
 in `kunj repos --json` as environments, with terminals, agent tabs (`kunj agent`/`kunj ct agent`, so they
 reattach to kunj's tmux sessions), a Changes column and editor tabs. It runs `kunj … --json` with `cwd`
 = the repo root and the branch named, refreshes on `kunj events --json` (a child whose stdin it holds),
@@ -594,7 +584,8 @@ only) is unit tested with Swift Testing against `Tests/Fixtures/fake-kunj`; buil
 parallel; `--demo --screenshot <png>` renders the mockup data to compare with
 `docs/workspace-app/design/mockups/warm.png`). Spec: docs/specs/workspace-ide.md; build details in
 workspace-app/README.md. The release's `workspace-app` job attaches `Kunj-workspace-<version>.zip`, which
-`kunj install workspace` installs as `Kunj Workspace.app`.
+`kunj install workspace` (src/lib/apps.ts) finds by name pattern, preferring the release matching the CLI
+version, and installs as `Kunj Workspace.app`; keep the asset names in step with it.
 
 ## Events
 

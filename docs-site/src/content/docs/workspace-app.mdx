@@ -15,8 +15,7 @@ It is not a replacement for VS Code or Cursor. You use it to watch and steer man
 at once, and hand a branch off to your editor (**Open in VS Code**) when you want to work in it
 properly.
 
-Like the [VS Code extension](../worktrees/vscode-extension/) and the
-[menu bar app](../worktrees/macos-app/), it does everything through `kunj … --json`. It can't do
+Like the [VS Code extension](../worktrees/vscode-extension/), it does everything through `kunj … --json`. It can't do
 anything the CLI can't do, and it stores nothing except its window layout.
 
 ## Install
@@ -67,7 +66,7 @@ What it needs:
 While the app finds kunj and lists your repositories, which can take a few seconds when your shell
 is slow to start, the window shows a spinner with "Loading sessions…" and the step it is on.
 
-- **Sidebar.** The repositories in [`kunj repos`](../worktrees/macos-app/#kunj-repos), each with its
+- **Sidebar.** The repositories in [`kunj repos`](../worktrees/repositories/), each with its
   open sessions: the worktrees and containers you have tabs in, or where an agent runs. **N more…**
   under a repository lists the others; click one to open it, or find it with ⌘K, which searches
   them all. A repository with no open session is hidden; turn on **View > Show Repositories
@@ -76,7 +75,7 @@ is slow to start, the window shows a spinner with "Loading sessions…" and the 
   and again to open it (▾). The app remembers which are collapsed; a search shows their matches anyway.
   The button beside the search (also in the **View** menu) groups the sessions **by repository** or
   not at all, and sorts them **by name** or by **last used**: the session you typed in most recently
-  comes first. Without groups, each row names its repository. Right-click a row for the same actions as the menu bar app (open it, a new shell or
+  comes first. Without groups, each row names its repository. Right-click a row for its actions (open it, a new shell or
   agent, VS Code, the pull request, container start/stop, copy path or branch) plus **Close
   Session** and **Delete Worktree…** / **Delete Container…**. Closing a session (also ⌘⇧W) closes
   its tabs and ends all its tmux sessions, shells and agents. A row shows the branch, when you last did something in it (a purple merge mark before the
@@ -146,7 +145,7 @@ inside containers within about ten seconds.
   machine; opening it in an editor is not available there.
 - **Clone from GitHub…** (⌥⌘N) lists the repositories your `gh` login can clone, newest push first,
   with a filter box. The ones you already have are greyed at the bottom. **Clone** runs
-  `kunj repos clone` (see [Clone from GitHub](../worktrees/macos-app/#clone-from-github)) and the
+  `kunj repos clone` (see [Clone from GitHub](../worktrees/repositories/#clone-from-github)) and the
   new repository appears in the sidebar.
 - The **⋯ menu** has start, stop, rebuild and remove for a container, remove for a worktree, copy
   the path, reveal in Finder, and `kunj ct prune`. Items that don't apply are greyed out with the

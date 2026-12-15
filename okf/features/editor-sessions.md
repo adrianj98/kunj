@@ -11,7 +11,7 @@ timestamp: 2026-10-25T00:00:00Z
 
 Editors register the worktree they have open with `kunj worktree session start`, and every
 [worktree listing](/features/worktrees.md) reports those sessions per worktree (`sessions`, `openCount`).
-That lets the VS Code extension and the macOS app show "open in another window", and lets
+That lets the VS Code extension and the workspace app show "open in another window", and lets
 `kunj worktree remove` refuse to delete a worktree an editor still has open.
 
 Sessions are host-wide, not per repository: one file, `~/.kunj/worktree-sessions.json`
@@ -79,7 +79,7 @@ write.
 * [Worktrees](/features/worktrees.md) - the listing that reports sessions
 * [Repository identity and registry](/architecture/repo-identity-and-registry.md) - `recordRepo()` on session start
 * [Events stream](/features/events-stream.md)
-* [VS Code extension](/apps/vscode-extension.md), [macOS app](/apps/macos-app.md)
+* [VS Code extension](/apps/vscode-extension.md), [Workspace app](/apps/workspace-app.md)
 
 # Citations
 

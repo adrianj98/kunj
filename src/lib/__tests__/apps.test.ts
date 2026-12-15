@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { installMacApp, installedMacApp, pickAsset } from '../apps';
+import { installWorkspaceApp, installedWorkspaceApp, pickAsset } from '../apps';
 
 const release = (tag: string, names: string[], draft = false) => ({
   tag_name: tag,
@@ -14,8 +14,8 @@ const release = (tag: string, names: string[], draft = false) => ({
 describe('pickAsset', () => {
   const releases = [
     release('v1.3.0', ['kunj-worktrees-1.3.0.vsix'], true),
-    release('v1.2.0', ['kunj-worktrees-1.2.0.vsix', 'Kunj-macos-1.2.0.zip', 'Kunj-workspace-1.2.0.zip']),
-    release('v1.1.0', ['kunj-worktrees-1.1.0.vsix', 'Kunj-macos-1.1.0.zip', 'Kunj-workspace-1.1.0.zip']),
+    release('v1.2.0', ['kunj-worktrees-1.2.0.vsix', 'Kunj-workspace-1.2.0.zip']),
+    release('v1.1.0', ['kunj-worktrees-1.1.0.vsix', 'Kunj-workspace-1.1.0.zip']),
   ];
 
   it('prefers the release matching the CLI version', () => {
@@ -23,24 +23,23 @@ describe('pickAsset', () => {
   });
 
   it('falls back to the newest published release with the asset', () => {
-    expect(pickAsset(releases.slice(0, 2), 'macos', '1.1.0')).toMatchObject({ tag: 'v1.2.0', name: 'Kunj-macos-1.2.0.zip' });
+    expect(pickAsset(releases.slice(0, 2), 'workspace', '1.0.0')).toMatchObject({ tag: 'v1.2.0', name: 'Kunj-workspace-1.2.0.zip' });
     expect(pickAsset(releases, 'vscode')?.tag).toBe('v1.2.0'); // skips the draft
   });
 
   it('returns null when no release has the asset', () => {
-    expect(pickAsset([release('v1.0.0', ['other.tgz'])], 'macos')).toBeNull();
+    expect(pickAsset([release('v1.0.0', ['other.tgz'])], 'vscode')).toBeNull();
     expect(pickAsset([release('v1.0.0', ['Kunj-macos-1.0.0.zip'])], 'workspace')).toBeNull();
   });
 
   it('finds the workspace zip of the matching release', () => {
     expect(pickAsset(releases, 'workspace', '1.1.0')).toMatchObject({ tag: 'v1.1.0', name: 'Kunj-workspace-1.1.0.zip' });
-    expect(pickAsset(releases, 'macos', '1.1.0')?.name).toBe('Kunj-macos-1.1.0.zip');
   });
 });
 
 const onMac = process.platform === 'darwin' ? describe : describe.skip;
 
-onMac('installMacApp', () => {
+onMac('installWorkspaceApp', () => {
   const temps: string[] = [];
   const tempDir = () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kunj-apps-test-'));
@@ -59,21 +58,20 @@ onMac('installMacApp', () => {
     return zip;
   };
 
-  it('installs to the app name given', async () => {
+  it('installs the app into the folder', async () => {
     const apps = tempDir();
-    const dest = await installMacApp(zipOf('Kunj Workspace.app'), {
-      app: 'Kunj Workspace.app', launch: false, quit: false, dirs: [apps],
+    const dest = await installWorkspaceApp(zipOf('Kunj Workspace.app'), {
+      launch: false, quit: false, dirs: [apps],
     });
     expect(dest).toBe(path.join(apps, 'Kunj Workspace.app'));
     expect(fs.existsSync(path.join(dest, 'Contents', 'Info.plist'))).toBe(true);
-    expect(fs.existsSync(path.join(apps, 'Kunj.app'))).toBe(false);
-    expect(installedMacApp('Kunj Workspace.app', [apps])).toBe(dest);
-    expect(installedMacApp('Kunj.app', [apps])).toBeNull();
+    expect(installedWorkspaceApp([apps])).toBe(dest);
+    expect(installedWorkspaceApp([tempDir()])).toBeNull();
   });
 
-  it('refuses a zip without the app named', async () => {
+  it('refuses a zip without the app', async () => {
     await expect(
-      installMacApp(zipOf('Kunj.app'), { app: 'Kunj Workspace.app', launch: false, quit: false, dirs: [tempDir()] })
+      installWorkspaceApp(zipOf('Other.app'), { launch: false, quit: false, dirs: [tempDir()] })
     ).rejects.toThrow('Kunj Workspace.app not found');
   });
 });

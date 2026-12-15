@@ -1,8 +1,7 @@
-// Install command - the VS Code extension, the macOS menu bar app and the
-// Workspace app, downloaded from the GitHub release (src/lib/apps.ts).
+// Install command - the VS Code extension and the Workspace app, downloaded from the GitHub release (src/lib/apps.ts).
 //
 //   kunj install                            ask which apps to install
-//   kunj install vscode|macos|workspace     install one
+//   kunj install vscode|workspace           install one
 //   kunj install all                        install everything available on this OS
 
 import chalk from 'chalk';
@@ -12,13 +11,12 @@ import { describeError, UserError } from '../lib/errors';
 import {
   COMPANION_APPS,
   CompanionApp,
-  MAC_APPS,
   RELEASES_REPO,
   downloadAsset,
   findReleaseAsset,
-  installMacApp,
+  installWorkspaceApp,
   installVscodeExtension,
-  installedMacApp,
+  installedWorkspaceApp,
   isVscodeExtensionInstalled,
 } from '../lib/apps';
 
@@ -39,14 +37,14 @@ function cliVersion(): string | undefined {
 }
 
 function availableApps(): CompanionApp[] {
-  return process.platform === 'darwin' ? ['vscode', 'macos', 'workspace'] : ['vscode'];
+  return process.platform === 'darwin' ? ['vscode', 'workspace'] : ['vscode'];
 }
 
 export class InstallCommand extends BaseCommand {
   constructor() {
     super({
       name: 'install',
-      description: 'Install the VS Code extension, the macOS menu bar app and the Workspace app',
+      description: 'Install the VS Code extension and the Workspace app',
       arguments: '[app]',
       options: [
         { flags: '--release <version>', description: 'Install from this release (default: the CLI version, else the newest)' },
@@ -58,13 +56,13 @@ export class InstallCommand extends BaseCommand {
         [
           'Apps:',
           '  vscode     Kunj Worktrees extension for VS Code (and VS Code-like editors via --editor)',
-          '  macos      Kunj menu bar app, installed to /Applications (or ~/Applications)',
-          '  workspace  Kunj Workspace app: worktrees, containers, terminals and agents in one window (macOS)',
-          '  all        All of them, where available',
+          '  workspace  Kunj Workspace app: worktrees, containers, terminals and agents in one window (macOS),',
+          '             installed to /Applications (or ~/Applications)',
+          '  all        Both of them, where available',
           '  skill      The /handoff and /teleport Claude Code skills, copied to ~/.claude/skills/ (not part of all)',
           '',
-          `They are downloaded from https://github.com/${RELEASES_REPO}/releases. The macOS apps are not`,
-          'notarized; the download quarantine is cleared so they open without a warning.',
+          `They are downloaded from https://github.com/${RELEASES_REPO}/releases. The Workspace app is not`,
+          'notarized; the download quarantine is cleared so it opens without a warning.',
         ].join('\n'),
     });
   }
@@ -93,10 +91,10 @@ export class InstallCommand extends BaseCommand {
       apps = options.yes ? availableApps() : await this.ask(options);
     } else if (app === 'all') {
       apps = availableApps();
-    } else if (app === 'vscode' || app === 'macos' || app === 'workspace') {
+    } else if (app === 'vscode' || app === 'workspace') {
       apps = [app];
     } else {
-      throw new UserError(`Unknown app '${app}'.`, 'Use one of: vscode, macos, workspace, all, skill.');
+      throw new UserError(`Unknown app '${app}'.`, 'Use one of: vscode, workspace, all, skill.');
     }
 
     if (apps.length === 0) {
@@ -133,7 +131,7 @@ export class InstallCommand extends BaseCommand {
         const installed = await isVscodeExtensionInstalled(options.editor);
         note = installed === null ? chalk.gray(' (editor CLI not found)') : installed ? chalk.gray(' (installed - update)') : '';
       } else {
-        const installed = installedMacApp(MAC_APPS[name].app);
+        const installed = installedWorkspaceApp();
         note = installed ? chalk.gray(` (installed in ${installed} - update)`) : '';
       }
       choices.push({ name: COMPANION_APPS[name].label + note, value: name, checked: !note.includes('installed') });
@@ -151,16 +149,10 @@ export class InstallCommand extends BaseCommand {
     const asset = await findReleaseAsset(app, version);
     if (!asset) {
       throw new UserError(
-        app === 'macos'
-          ? 'No release has the macOS app yet.'
-          : app === 'workspace'
-            ? 'No release has the Workspace app yet.'
-            : 'No release has the VS Code extension.',
-        app === 'macos'
-          ? 'Build it from source: cd macos-app && scripts/bundle.sh --install'
-          : app === 'workspace'
-            ? 'Build it from source: cd workspace-app && scripts/bundle.sh --install'
-            : 'Build it from source: cd vscode-extension && npm run install-local'
+        app === 'workspace' ? 'No release has the Workspace app yet.' : 'No release has the VS Code extension.',
+        app === 'workspace'
+          ? 'Build it from source: cd workspace-app && scripts/bundle.sh --install'
+          : 'Build it from source: cd vscode-extension && npm run install-local'
       );
     }
     if (version && asset.tag.replace(/^v/, '') !== version.replace(/^v/, '')) {
@@ -176,14 +168,8 @@ export class InstallCommand extends BaseCommand {
       return { release: asset.tag };
     }
 
-    const dest = await installMacApp(file, { app: MAC_APPS[app].app });
-    this.log(
-      chalk.green(
-        app === 'workspace'
-          ? `✓ Installed ${dest} ${asset.tag} and launched it.`
-          : `✓ Installed ${dest} ${asset.tag} and launched it. Look for the branch icon in the menu bar.`
-      )
-    );
+    const dest = await installWorkspaceApp(file);
+    this.log(chalk.green(`✓ Installed ${dest} ${asset.tag} and launched it.`));
     return { release: asset.tag, path: dest };
   }
 }

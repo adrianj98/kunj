@@ -251,7 +251,7 @@ final class ActionRunner {
 }
 
 extension ActionRunner {
-    /// A sidebar row's menu: the menu bar app's row actions, opening into the panel (Open selects
+    /// A sidebar row's menu: the row actions, opening into the panel (Open selects
     /// the environment; New Shell and New Agent open tabs in it), then Close Session and Delete.
     func rowMenu(env: Environment) -> NSMenu {
         let menu = NSMenu()

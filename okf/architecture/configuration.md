@@ -47,7 +47,7 @@ The first `getKunjDir()` call in a process (inside a repository) also:
 
 1. Runs `migrateLegacyKunjDir(dir)`.
 2. Records the repository in `~/.kunj/repos.json` with `recordRepo(commonDir)`, which is how
-   repositories reach the macOS app's list.
+   repositories reach the workspace app's list.
 
 # Legacy ./.kunj Migration
 

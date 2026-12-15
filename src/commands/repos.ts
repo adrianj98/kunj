@@ -7,7 +7,7 @@
 //   kunj repos github           GitHub repositories you can clone (through gh)
 //   kunj repos clone <repo>     clone one into repos.cloneDir and add it
 //
-// The macOS menu bar app reads `kunj repos --json` to know what to show.
+// The Workspace app reads `kunj repos --json` to know what to show.
 
 import chalk from 'chalk';
 import type { GitHubReposJson, RepoCloneJson, ReposJson } from '../lib/json-types';

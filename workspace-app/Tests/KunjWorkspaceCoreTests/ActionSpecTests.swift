@@ -22,7 +22,7 @@ import Testing
         #expect(actionPlan(.copyPath, env: box, worktreeOfSameBranch: nil) == .local("kunj-app-feature-x-1a2b"))
     }
 
-    /// The sidebar row menu's extras (as the menu bar app's): a new VS Code window, the branch name,
+    /// The sidebar row menu's extras: a new VS Code window, the branch name,
     /// the pull request's link
     @Test func rowMenuPlans() {
         let wt = testWorktree()

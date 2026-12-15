@@ -11,7 +11,7 @@ adds it to `kunj repos`, and the workspace app's **Clone from GitHub…** sheet 
 | `kunj repos clone <owner/name \| url> [--dir <path>] [--bare \| --no-bare] [--json]` (`RepoCloneJson`) | Shipped |
 | Settings `repos.cloneDir` (default `~/projects`), `repos.cloneBare` (default false) | Shipped |
 | Workspace app: Session > Clone from GitHub… (⌥⌘N) | Shipped |
-| macOS menu bar app, VS Code extension | Not done |
+| VS Code extension | Not done |
 | GitHub Enterprise hosts other than gh's default | Not done |
 
 ## Why

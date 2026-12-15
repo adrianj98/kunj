@@ -14,7 +14,7 @@ editor or app needs to show a repository's checkouts at a glance: git status, th
 which editor windows have it open ([editor sessions](/features/editor-sessions.md)) and whether a
 [worktree agent](/features/worktree-agents.md) runs in it. The library is `src/lib/worktree.ts`.
 
-Every action supports `--json`. The VS Code extension, the macOS menu bar app and the workspace app all
+Every action supports `--json`. The VS Code extension and the workspace app
 drive it (`kunj worktree list --json` is the main read), so its output is part of the
 [JSON contract](/architecture/json-contract.md) (`WorktreeListJson`, `WorktreeJson`). The command is on the
 [fast path](/architecture/fast-path.md) (`worktree` in `FAST_COMMANDS`), so it loads without the AWS,
@@ -118,7 +118,7 @@ without a window flag already, it adds `-n` for a new window, else `-r` unless `
 * [Editor sessions](/features/editor-sessions.md), [Keep files](/features/keep-files.md), [PR lookup cache](/features/pr-lookup-cache.md)
 * [Worktree agents](/features/worktree-agents.md), [Persistent shells](/features/persistent-shells.md)
 * [Fast path](/architecture/fast-path.md), [JSON contract](/architecture/json-contract.md), [Hooks](/features/hooks.md)
-* [VS Code extension](/apps/vscode-extension.md), [macOS app](/apps/macos-app.md), [Workspace app](/apps/workspace-app.md)
+* [VS Code extension](/apps/vscode-extension.md), [Workspace app](/apps/workspace-app.md)
 
 # Citations
 

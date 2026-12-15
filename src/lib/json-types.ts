@@ -1,7 +1,7 @@
 /**
  * The published JSON contract of `kunj ... --json`.
  *
- * Consumers (the VS Code extension, the macOS menu bar app and the workspace app) read
+ * Consumers (the VS Code extension and the workspace app) read
  * these shapes from the CLI's output. The commands build their output with `satisfies`
  * against these types, so this file and the output cannot drift apart.
  *

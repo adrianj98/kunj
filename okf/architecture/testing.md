@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Testing
-description: The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the two macOS apps.
+description: The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the workspace app.
 resource: jest.config.js
 tags: [architecture, testing, jest, docker, functional, swift]
 timestamp: 2026-10-25T00:00:00Z
@@ -10,15 +10,15 @@ timestamp: 2026-10-25T00:00:00Z
 # Overview
 
 kunj has four test layers with increasing cost. Only the first runs by default and in CI; the Docker
-and functional suites need a Docker daemon and are run explicitly; the Swift suites belong to the app
-packages.
+and functional suites need a Docker daemon and are run explicitly; the Swift suite belongs to the workspace
+app.
 
 | Layer | Command | Files | Needs |
 |-------|---------|-------|-------|
 | Unit | `npm test` | `src/**/__tests__/*.test.ts` | Nothing (git for a few) |
 | Docker integration | `npm run test:docker` | `src/**/__tests__/*.docker.test.ts` | Docker; skips itself otherwise |
 | Functional | `npm run test:functional` | `test/functional/*.functional.test.ts` | Docker, `script`, many minutes |
-| Swift | `scripts/test.sh` in `macos-app/` or `workspace-app/` | `Tests/KunjBarCoreTests`, `Tests/KunjWorkspaceCoreTests` | Command Line Tools |
+| Swift | `scripts/test.sh` in `workspace-app/` | `Tests/KunjWorkspaceCoreTests` | Command Line Tools |
 
 Run one Jest file with `npm test -- path/to/file.test.ts`. `npm run lint` type-checks both `src/` and
 `test/functional/`.
@@ -89,17 +89,16 @@ Functional tests are run only when explicitly asked for.
 
 # Swift Tests
 
-Both apps use Swift Testing under SwiftPM. `macos-app/` tests `KunjBarCore` (`KunjBarCoreTests`:
-grouping, layout, event feed, window matching, ...). `workspace-app/` tests the Foundation-only
+`workspace-app/` uses Swift Testing under SwiftPM and tests the Foundation-only
 `KunjWorkspaceCore` (`KunjWorkspaceCoreTests`) against `Tests/Fixtures/fake-kunj`, a fake CLI with
-canned `responses`. Each app's `scripts/test.sh` works around Command Line Tools SDKs that lack the
+canned `responses`. `scripts/test.sh` works around Command Line Tools SDKs that lack the
 macro plugins; `SCRATCH=.build/<name>` gives a parallel build its own directory.
 
 # Related Concepts
 
 * [Release Process](/architecture/release-process.md) - CI runs `npm test` and a build
 * [Container Backend](/containers/backend.md)
-* [Workspace App](/apps/workspace-app.md), [macOS App](/apps/macos-app.md)
+* [Workspace App](/apps/workspace-app.md)
 
 # Citations
 
@@ -112,6 +111,5 @@ macro plugins; `SCRATCH=.build/<name>` gives a parallel build its own directory.
 [7] [src/lib/container/__tests__/integration.docker.test.ts](/src/lib/container/__tests__/integration.docker.test.ts)
 [8] [test/functional/prune.functional.test.ts](/test/functional/prune.functional.test.ts)
 [9] [workspace-app/scripts/test.sh](/workspace-app/scripts/test.sh)
-[10] [macos-app/scripts/test.sh](/macos-app/scripts/test.sh)
-[11] [.github/workflows/ci.yml](/.github/workflows/ci.yml)
-[12] [CLAUDE.md](/CLAUDE.md)
+[10] [.github/workflows/ci.yml](/.github/workflows/ci.yml)
+[11] [CLAUDE.md](/CLAUDE.md)

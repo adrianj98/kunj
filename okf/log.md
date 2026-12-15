@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-15 (menu bar app removed)
+* `apps/macos-app.md` deleted with `macos-app/`; release, testing, install, contract and registry pages name the workspace app as the only macOS app.
+
 ## 2026-12-15 (worktree identity, sidebar grouping and sorting)
 * `features/tmux-sessions.md`: a worktree is identified by its path everywhere; detached worktrees keep their agents.
 * `apps/workspace-app.md`: group by repository or not, sort by name or last use.

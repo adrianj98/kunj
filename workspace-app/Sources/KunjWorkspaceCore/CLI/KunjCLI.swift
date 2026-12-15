@@ -207,7 +207,7 @@ private func lastLine(_ text: String) -> String? {
 }
 
 /// Splits a command line such as `node "/path with space/index.js"` on spaces, honouring double
-/// quotes (as macos-app's `splitArguments`).
+/// quotes.
 public func splitArguments(_ text: String) -> [String] {
     var parts: [String] = []
     var current = ""

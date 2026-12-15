@@ -2,7 +2,7 @@ import Foundation
 
 /// The user's shell environment. Apps launched from Finder get a minimal PATH, and kunj is a
 /// `#!/usr/bin/env node` script, so kunj, node, tmux and claude must be found on the PATH a
-/// login + interactive shell builds (nvm, Homebrew, … from .zprofile/.zshrc), as macos-app does.
+/// login + interactive shell builds (nvm, Homebrew, … from .zprofile/.zshrc).
 public enum ShellEnvironment {
     /// Appended to every resolved PATH, and the whole PATH when the shell gives nothing.
     public static let fallbackPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders the app icons from assets/icon/kunj-icon.svg (64 px and up) and kunj-icon-small.svg (heavier
 # strokes, 32 px and below) with headless Chrome, and writes:
-#   macos-app/Resources/AppIcon.icns, workspace-app/Resources/AppIcon.icns  (tile at Apple's 824/1024 grid)
+#   workspace-app/Resources/AppIcon.icns                                  (tile at Apple's 824/1024 grid)
 #   vscode-extension/media/icon.png                                        (128 px, full bleed)
 #   docs-site/public/favicon.svg                                           (the small SVG)
 # The outputs are committed, so building the apps does not need Chrome. Run it after changing an SVG.
@@ -33,10 +33,9 @@ for spec in 16:icon_16x16 32:icon_16x16@2x 32:icon_32x32 64:icon_32x32@2x 128:ic
   render "$svg" "$px" "$(( (px * 824 + 512) / 1024 ))" "$TMP/AppIcon.iconset/$name.png"
 done
 iconutil -c icns "$TMP/AppIcon.iconset" -o "$TMP/AppIcon.icns"
-cp "$TMP/AppIcon.icns" macos-app/Resources/AppIcon.icns
 cp "$TMP/AppIcon.icns" workspace-app/Resources/AppIcon.icns
 
 render "$BIG" 128 128 vscode-extension/media/icon.png
 mkdir -p docs-site/public
 cp "$SMALL" docs-site/public/favicon.svg
-echo "gen-icons: wrote AppIcon.icns (macos-app, workspace-app), vscode-extension/media/icon.png, docs-site/public/favicon.svg"
+echo "gen-icons: wrote AppIcon.icns (workspace-app), vscode-extension/media/icon.png, docs-site/public/favicon.svg"

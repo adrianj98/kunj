@@ -268,7 +268,7 @@ the shell context they sit in (`expandVariablesQuoted()` in src/lib/config-vars.
 
 ### `list --json`
 
-The contract the VS Code extension, macOS app and workspace app consume; additive changes only. The
+The contract the VS Code extension and workspace app consume; additive changes only. The
 type is `ContainerListJson` in src/lib/json-types.ts:
 
 ```json

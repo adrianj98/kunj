@@ -3,7 +3,7 @@ type: Architecture
 title: Repo Identity and Registry
 description: How kunj names a repository (name, id, origin URL) for derived names, and the ~/.kunj/repos.json registry of repositories behind `kunj repos`.
 resource: src/lib/repos.ts
-tags: [architecture, repos, registry, identity, macos-app]
+tags: [architecture, repos, registry, identity, workspace-app]
 timestamp: 2026-10-25T00:00:00Z
 ---
 
@@ -13,7 +13,7 @@ Two related questions are answered here. **Who is this repository?** `repoIdenti
 `src/lib/repo-identity.ts` gives the name and stable id that container names, network names and agent
 tmux session names are derived from. **Which repositories exist?** `~/.kunj/<repo>/` is keyed by name
 and does not record where the repository lives, so `src/lib/repos.ts` keeps `~/.kunj/repos.json`, a
-registry that tools without a workspace (the [macOS app](/apps/macos-app.md), the
+registry that tools without a workspace (the
 [workspace app](/apps/workspace-app.md), `kunj events`) read to know what to show.
 
 # repoIdentity
@@ -98,7 +98,7 @@ Spec: docs/specs/github-clone.md. Errors are `GitHubError` (`gh-missing`, `gh-au
 * [Naming and Labels](/containers/naming-and-labels.md)
 * [Worktree Agents](/features/worktree-agents.md) - session names from the identity
 * [Events Stream](/features/events-stream.md)
-* [macOS App](/apps/macos-app.md)
+* [Workspace App](/apps/workspace-app.md)
 
 # Citations
 

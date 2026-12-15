@@ -31,7 +31,7 @@ sidebar groups. Each group except Workspace app autogenerates from a directory u
 | Getting started | `getting-started/` (introduction, installation, quick-start, setup) |
 | Branches | `branches/` (create-and-switch, delete, diff-and-graph, git-flow, list, metadata, stash) |
 | Commits & pull requests | `commits-and-prs/` (commit, commit-styles, pull-requests) |
-| Worktrees | `worktrees/` (overview, agent, events, keep-files, macos-app, vscode-extension) |
+| Worktrees | `worktrees/` (overview, agent, events, keep-files, repositories, vscode-extension) |
 | Containers | `containers/` (overview, commands, configuration, blueprints, presets, security, services) |
 | Workspace app | `workspace-app` (single page) |
 | Work logs & team | `work-logs/` (work-log, jira, slack, team, web-ui) |
@@ -92,7 +92,7 @@ CLI changes to commands, settings or hooks redeploy the docs.
 * [Command System](/architecture/command-system.md) - `getAllCommands()` and `CommandConfig`
 * [Settings Registry](/architecture/settings-registry.md)
 * [Hooks](/features/hooks.md) - `hook-defs.ts`
-* [Workspace App](/apps/workspace-app.md), [macOS Menu Bar App](/apps/macos-app.md), [VS Code Extension](/apps/vscode-extension.md) - each has a user page here
+* [Workspace App](/apps/workspace-app.md), [VS Code Extension](/apps/vscode-extension.md) - each has a user page here
 
 # Citations
 

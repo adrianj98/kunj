@@ -9,7 +9,7 @@
 # SwiftTerm is fetched first (scripts/prepare-swiftterm.sh): SwiftPM resolves every
 # dependency even when only the Core tests build. The default SDK is tried first; when the
 # build itself fails (no test ran), the installed CLT SDKs are tried newest first, because
-# some CLT SDKs lack plugins the toolchain needs (see macos-app/scripts/test.sh).
+# some CLT SDKs lack plugins the toolchain needs.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/prepare-swiftterm.sh || exit 1

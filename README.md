@@ -20,8 +20,7 @@ CLI (`glab`), logged in. Then run `kunj setup` for shell aliases, optional Jira 
 ```bash
 kunj install            # asks which to install
 kunj install vscode     # VS Code extension (Kunj Worktrees); --editor cursor for Cursor & co.
-kunj install macos      # macOS menu bar app, into /Applications (or ~/Applications)
-kunj install workspace  # Kunj Workspace, the macOS app with terminals and agents per branch
+kunj install workspace  # Kunj Workspace, the macOS app with terminals and agents per branch, into /Applications
 kunj install all -y     # everything available, no questions
 ```
 
@@ -32,10 +31,8 @@ To install by hand instead, download from the release:
 
 - **VS Code**: `kunj-worktrees-<version>.vsix`, then `code --install-extension kunj-worktrees-<version>.vsix`
   (or *Extensions: Install from VSIX…* in the command palette).
-- **macOS** (14+): `Kunj-macos-<version>.zip`, unzip it, move `Kunj.app` to /Applications and, because
-  the app is not signed or notarized yet, clear the quarantine before opening it:
-  `xattr -dr com.apple.quarantine /Applications/Kunj.app`
-- **Workspace** (macOS 14+): `Kunj-workspace-<version>.zip`, the same way with `Kunj Workspace.app`:
+- **Workspace** (macOS 14+): `Kunj-workspace-<version>.zip`, unzip it, move `Kunj Workspace.app` to
+  /Applications and, because the app is not signed or notarized yet, clear the quarantine before opening it:
   `xattr -dr com.apple.quarantine "/Applications/Kunj Workspace.app"`
 
 ### From source (development)
@@ -43,7 +40,6 @@ To install by hand instead, download from the release:
 ```bash
 npm install && npm run build && npm link              # the CLI
 cd vscode-extension && npm install && npm run install-local   # the VS Code extension
-cd macos-app && scripts/bundle.sh --install           # the menu bar app
 cd workspace-app && scripts/bundle.sh --install       # the Workspace app
 ```
 
@@ -559,29 +555,23 @@ Edit `config.json` by hand to give a hook a JSON array of several commands.
 
 The `vscode-extension/` folder contains **Kunj Worktrees**, a VS Code extension that lists worktrees, shows which ones are open in other windows along with their pull requests, and opens them on click. It uses the kunj CLI for everything. Install it with `kunj install vscode`; see [vscode-extension/README.md](./vscode-extension/README.md).
 
-### macOS menu bar app
+### Workspace app
 
-The `macos-app/` folder contains **Kunj**, a menu bar app with the same features as the VS Code
-extension, across every repository kunj knows about (`kunj repos`). Install it with
-`kunj install macos`; see [macos-app/README.md](./macos-app/README.md).
+The `workspace-app/` folder contains **Kunj Workspace**, a macOS window (14+) where every worktree
+and branch container of every repository in `kunj repos` (see below) is an environment with its own terminals,
+agent and open files. Selecting another branch swaps the whole window; the terminals of the others
+keep running. Agent tabs run `kunj agent <branch>` (or `kunj ct agent`), so they attach to the same
+tmux session as the CLI and survive the app quitting. A Changes column shows the branch's diff in
+Monaco, and small fixes can be made in editor tabs. Like the extension it does everything through
+`kunj … --json`, and needs kunj 1.3.0 or newer. Install it with `kunj install workspace`; see the
+[user docs](https://adrianj98.github.io/kunj/docs/workspace-app/) and
+[workspace-app/README.md](./workspace-app/README.md).
 
 ```bash
 kunj repos                 # repositories kunj has been used in, most recent first
 kunj repos add ~/src/app   # add one by hand
 kunj repos remove ~/src/x  # hide one from the list
 ```
-
-### Workspace app
-
-The `workspace-app/` folder contains **Kunj Workspace**, a macOS window (14+) where every worktree
-and branch container of every repository in `kunj repos` is an environment with its own terminals,
-agent and open files. Selecting another branch swaps the whole window; the terminals of the others
-keep running. Agent tabs run `kunj agent <branch>` (or `kunj ct agent`), so they attach to the same
-tmux session as the CLI and survive the app quitting. A Changes column shows the branch's diff in
-Monaco, and small fixes can be made in editor tabs. Like the other apps it does everything through
-`kunj … --json`, and needs kunj 1.3.0 or newer. Install it with `kunj install workspace`; see the
-[user docs](https://adrianj98.github.io/kunj/docs/workspace-app/) and
-[workspace-app/README.md](./workspace-app/README.md).
 
 ## Development
 

@@ -16,5 +16,5 @@ Cross-cutting concepts that explain how the kunj CLI is built and the rules that
 
 # Delivery
 
-* [Release Process](/architecture/release-process.md) - How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the two macOS apps as assets), plus the GitHub Pages deploy.
-* [Testing](/architecture/testing.md) - The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the two macOS apps.
+* [Release Process](/architecture/release-process.md) - How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the workspace app as assets), plus the GitHub Pages deploy.
+* [Testing](/architecture/testing.md) - The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the workspace app.

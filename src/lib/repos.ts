@@ -1,7 +1,7 @@
 // Registry of repositories kunj has been used in, kept in ~/.kunj/repos.json.
 //
 // ~/.kunj/{reponame}/ is keyed by name and does not say where the repository
-// lives, so tools without a workspace (the macOS menu bar app) read this list
+// lives, so tools without a workspace (the Workspace app) read this list
 // to know which repositories to show. Repositories are recorded as kunj runs
 // in them; `kunj repos add|remove` manage the list by hand. A removed
 // repository is kept as hidden so running kunj there again does not bring it

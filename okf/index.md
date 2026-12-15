@@ -5,8 +5,8 @@ okf_version: "0.1"
 # Kunj Knowledge Bundle
 
 This bundle documents the **kunj** codebase, a Git branch, worktree and branch-container CLI
-(TypeScript, Node) with AI commit and PR messages, encrypted secrets, and three companion apps
-(a VS Code extension, a macOS menu bar app and a macOS workspace app), in
+(TypeScript, Node) with AI commit and PR messages, encrypted secrets, and two companion apps
+(a VS Code extension and a macOS workspace app), in
 [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/knowledge-catalog).
 Each concept is one markdown file with YAML frontmatter; concepts link to one
 another to form a knowledge graph of the system, and cite the source files they describe.
@@ -23,8 +23,8 @@ Every file was written against the code as of 2026-10-25, not only from CLAUDE.m
 * [Repo Identity and Registry](/architecture/repo-identity-and-registry.md) - How kunj names a repository (name, id, origin URL) for derived names, and the ~/.kunj/repos.json registry of repositories behind `kunj repos`.
 * [Git Layer](/architecture/git-layer.md) - How kunj talks to git - the shared helpers in src/lib/git.ts, the worktree-specific helpers, status parsing (porcelain v1 and v2), bare-repository handling and GIT_OPTIONAL_LOCKS.
 * [JSON Contract](/architecture/json-contract.md) - The published, type-only JSON contract of `kunj ... --json` in src/lib/json-types.ts, its consumers, the error shapes and the additive-only compatibility rule.
-* [Release Process](/architecture/release-process.md) - How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the two macOS apps as assets), plus the GitHub Pages deploy.
-* [Testing](/architecture/testing.md) - The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the two macOS apps.
+* [Release Process](/architecture/release-process.md) - How kunj is built, tested in CI, versioned at runtime and released by tag to npm and GitHub (with the VS Code extension and the workspace app as assets), plus the GitHub Pages deploy.
+* [Testing](/architecture/testing.md) - The test layers of kunj - Jest unit tests with the FakeBackend, the opt-in Docker integration suite, the opt-in functional suite that drives the built CLI, and the Swift tests of the workspace app.
 
 ## Features
 
@@ -45,6 +45,5 @@ Every file was written against the code as of 2026-10-25, not only from CLAUDE.m
 ## Applications
 
 * [VS Code Extension (Kunj Worktrees)](/apps/vscode-extension.md) - A VS Code extension that shows the repository's git worktrees and branch containers in a tree view and drives every action through the kunj CLI's JSON output.
-* [macOS Menu Bar App (Kunj.app)](/apps/macos-app.md) - A SwiftUI menu bar app that lists the worktrees and branch containers of every repository kunj knows, opens them, notifies on pull request changes and organizes editor and terminal windows across desktops.
 * [Workspace App (Kunj Workspace.app)](/apps/workspace-app.md) - A native macOS app that shows every worktree and branch container as an environment with its own terminals, agent tabs, Changes diff and editor tabs, all driven through kunj's JSON commands.
 * [Docs Site and Landing Page](/apps/docs-site.md) - The Astro Starlight user documentation in docs-site/ and the static landing page in site/, published together to GitHub Pages under /kunj/.

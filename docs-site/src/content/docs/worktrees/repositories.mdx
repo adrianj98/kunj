@@ -1,0 +1,52 @@
+---
+title: Repositories
+description: The list of repositories kunj knows, which the Workspace app shows, and cloning one from GitHub with kunj repos.
+sidebar:
+  order: 5
+---
+
+import CommandReference from '../../../components/CommandReference.astro';
+
+`kunj repos` is the list of repositories the [Workspace app](../../workspace-app/) shows. A repository
+is added automatically when you use kunj in it, and whenever an editor with the
+[VS Code extension](../vscode-extension/) opens a folder in it, so in practice the list fills itself.
+Add one by hand when you haven't used kunj in it yet. One you remove stays hidden, even when you run
+kunj there again, until you add it back.
+
+```bash
+kunj repos                      # known repositories, most recently used first
+kunj repos add ~/src/infra      # add the repository containing this path
+kunj repos remove ~/src/infra   # hide it
+kunj repos list --all           # include hidden ones
+kunj repos prune                # forget repositories whose directory is gone
+```
+
+```text
+shop-api /Users/me/src/shop-api
+infra /Users/me/src/infra [hidden]
+dotfiles.git /Users/me/src/dotfiles.git [bare]
+old-prototype /Users/me/src/old-prototype [missing]
+```
+
+`add` accepts any path inside the repository, including a worktree; the repository is recorded by
+its main directory. `remove` takes the repository's directory. The list is stored in
+`~/.kunj/repos.json`.
+
+## Clone from GitHub
+
+```bash
+kunj repos github                   # repositories your gh login can clone; ✓ marks ones already here
+kunj repos github --owner my-org    # one user or organisation (--all adds archived ones)
+kunj repos clone my-org/shop-api    # clone into repos.cloneDir and add it to kunj repos
+kunj repos clone my-org/infra --bare --dir ~/src
+```
+
+Both go through the [GitHub CLI](https://cli.github.com) (`gh auth login` first), so its login and
+its https/ssh choice apply. A clone goes to `repos.cloneDir` (default `~/projects`) as `<name>`. With
+`--bare`, or `repos.cloneBare` set to `true`, it is a bare `<name>.git` that tracks origin like a normal
+clone, with a worktree for the default branch where `worktree.baseDir` puts it. An existing folder is
+never overwritten.
+
+## Options
+
+<CommandReference name="repos" optionsOnly />

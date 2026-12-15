@@ -20,7 +20,7 @@ themselves up, and repos that run `docker compose` themselves can. Each feature 
 | 5 | Docker-in-Docker | Repos whose tests run `docker compose`; weakens isolation, so opt-in and last | Shipped (d40b44c, c88430b) |
 | 6 | Host MCP bridge (a browser on the Mac for the agent) | Let the agent check the dev server it started | Shipped (c4ac53d, cf544d8, 92b14ef, d235d85) |
 | — | Cross-feature fixes: forwards through the helper, compose deps, orphan grace | Review of the whole phase | Shipped (a32bc90) |
-| — | Containers in the VS Code extension and the macOS app | Consumers of the JSON added here | Not started |
+| — | Containers in the VS Code extension | Consumers of the JSON added here | Not started |
 
 ## Design
 
@@ -302,7 +302,7 @@ All 2026-10-23.
 - MCP bridge: bump the pinned chrome-devtools-mcp only after re-reading its tool schemas; consider
   `--allowedUrlPattern` (Chrome 149+) as a real origin boundary; verify the download block in a visible
   browser.
-- Containers in the VS Code extension and the macOS app (start, agent in a terminal, open, forward,
+- Containers in the VS Code extension (start, agent in a terminal, open, forward,
   remove), reading `kunj ct list --json`.
 - Service egress filtering, if a service image turns out to need watching.
 

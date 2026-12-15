@@ -109,7 +109,7 @@ export function getKunjDir(): string {
   if (!migrationChecked) {
     migrationChecked = true;
     migrateLegacyKunjDir(dir);
-    // Remember where the repository lives for `kunj repos` (the menu bar app)
+    // Remember where the repository lives for `kunj repos` (the Workspace app)
     getRepoCommonRoot();
     if (commonDirCache) recordRepo(commonDirCache);
   }

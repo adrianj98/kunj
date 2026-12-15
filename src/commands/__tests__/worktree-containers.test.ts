@@ -1,5 +1,5 @@
 // kunj worktree list --containers: the repository's branch containers next to its worktrees, each
-// with its branch's pull request, for the VS Code extension and the macOS app.
+// with its branch's pull request, for the VS Code extension.
 import { WorktreeCommand } from '../worktree';
 import { listWorktreesDetailed } from '../../lib/worktree';
 
