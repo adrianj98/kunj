@@ -9,7 +9,7 @@ import KunjWorkspaceCore
 final class EditorTab: WorkspaceTab {
     /// `"<envId>#editor#<n>"`
     let id: String
-    /// Changes when the worktree checks out another branch (`TabRegistry.move`).
+    /// Changes when the worktree checks out another branch (`TabRegistry.update`).
     var env: Environment
     let path: String
     let kind = TabKind.editor

@@ -1,5 +1,9 @@
 # Directory Update Log
 
+## 2026-12-15 (worktree identity, sidebar grouping and sorting)
+* `features/tmux-sessions.md`: a worktree is identified by its path everywhere; detached worktrees keep their agents.
+* `apps/workspace-app.md`: group by repository or not, sort by name or last use.
+
 ## 2026-12-14 (Antigravity as a full agent)
 * `features/worktree-agents.md`: adapters per agent; state, resume, first prompt, plan, idle suspend, handoff and shared Claude skills for Antigravity; `agent.default`.
 

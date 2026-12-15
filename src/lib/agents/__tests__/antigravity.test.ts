@@ -145,7 +145,7 @@ describe('kunj agent hook', () => {
 
   it('a new conversation is saved, recorded and asked for a plan; a subagent\'s is only recorded', () => {
     expect(run('SessionStart', input()).injectSteps[0].systemMessage.systemMessage).toContain('set_plan');
-    expect(JSON.parse(fs.readFileSync(path.join(tmp, 'resume.json'), 'utf8'))).toEqual({ session_id: main, agent: 'antigravity', transcript_path: '/t/full.jsonl' });
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, 'resume.json'), 'utf8'))).toEqual({ session_id: main, agent: 'antigravity', cwd: expect.any(String), transcript_path: '/t/full.jsonl' });
     expect(run('SessionStart', input(sub))).toEqual({});
     expect(JSON.parse(fs.readFileSync(path.join(tmp, 'resume.json'), 'utf8')).session_id).toBe(main);
     expect(reducePlan(plan())).toMatchObject({ agent: 'antigravity', branch: 'feat/x', transcript: '/t/full.jsonl', subagents: [{ id: 'sub-1', running: true }] });

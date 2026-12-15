@@ -213,7 +213,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate 
             return
         }
         if previous?.id == env.id {
-            if previous?.state != env.state || previous?.exists != env.exists || previous?.path != env.path {
+            if previous?.state != env.state || previous?.exists != env.exists || previous?.branch != env.branch {
                 scheduleReload()
             }
             return

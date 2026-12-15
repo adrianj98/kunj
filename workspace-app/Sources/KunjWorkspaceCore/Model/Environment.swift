@@ -54,8 +54,16 @@ public struct RepoRef: Equatable, Hashable, Sendable {
 /// The `--remote` value that means this Mac's Docker, whatever `container.remote` says.
 public let localRemote = "local"
 
-/// `"<repo>|<kind>|<branch>"`: a worktree and a container on one branch are two environments, and
-/// a branch may contain `/`, so the branch is last and the id is never split on it.
+/// A worktree's id, `"<repo>|worktree|<path>"`: the path is what a worktree is. Its branch changes
+/// with every checkout (and is gone during a rebase), and its tabs, layout, selection and agents
+/// have to stay with it.
+public func worktreeId(repo: String, path: String) -> String {
+    "\(repo)|\(EnvironmentKind.worktree.rawValue)|\(path)"
+}
+
+/// `"<repo>|<kind>|<branch>"`: a container's id (it lives and dies with its branch), and how a
+/// worktree is named where only its branch is known (`findEnvironment`). A branch may contain `/`,
+/// so the branch is last and the id is never split on it.
 public func environmentId(repo: String, kind: EnvironmentKind, branch: String) -> String {
     "\(repo)|\(kind.rawValue)|\(branch)"
 }
@@ -120,6 +128,16 @@ public struct Environment: Equatable, Identifiable, Sendable {
     /// The cloud machine a container is on (one machine per branch); nil elsewhere. A row whose
     /// machine is asleep is a stopped container: starting it wakes the machine.
     public var machine: MachineInfo? = nil
+    /// The worktree has no branch checked out (a rebase, a tag): `branch` is kunj's
+    /// `detached@<sha>`, a name to show and nothing git knows.
+    public var detached = false
+
+    /// What names this environment to kunj: a worktree's path, which stays right when its branch
+    /// changes between a listing and the command; a container's branch.
+    public var target: String { kind == .worktree ? path ?? branch : branch }
+
+    /// The id by branch (`environmentId`), whatever `id` is.
+    public var branchId: String { KunjWorkspaceCore.environmentId(repo: repo.name, kind: kind, branch: branch) }
 
     /// What every `kunj ct …` for this container carries so kunj never has to look for it:
     /// `--remote <name>`, or `--remote local` on this Mac. Empty for a worktree.
@@ -213,4 +231,11 @@ public struct Environment: Equatable, Identifiable, Sendable {
         parts += ports.map { ":\($0.host)" }
         return parts
     }
+}
+
+/// The environment with this id, else the one it names by branch: an id saved by an earlier build
+/// (`repo|worktree|<branch>`), `-openTabs`, a new session kunj was asked to make.
+public func findEnvironment(id: String, in repos: [RepoEnvironments]) -> Environment? {
+    let all = repos.lazy.flatMap(\.environments)
+    return all.first { $0.id == id } ?? all.first { $0.branchId == id }
 }

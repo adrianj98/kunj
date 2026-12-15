@@ -103,6 +103,30 @@ private func sampleLayout() -> WorkspaceLayout {
         #expect(loadLayout(path: path) == WorkspaceLayout())
     }
 
+    @Test func layoutKeys() {
+        #expect(layoutKey(testWorktree("feature/x", path: "/w/feat")) == "worktree:/w/feat")
+        #expect(layoutKey(testWorktree("other", path: "/w/feat")) == "worktree:/w/feat")
+        #expect(layoutKey(testContainer("feature/x")) == "container:feature/x")
+    }
+
+    /// An entry kept by branch moves to the worktree's path, once, and never over one it has
+    @Test func layoutStoreAdoptsAnOlderEntry() throws {
+        let home = try tempDirectory().path
+        let used = Date(timeIntervalSince1970: 1_790_000_000)
+        let store = LayoutStore(home: home)
+        store.update(repo: "app", key: "worktree:feature/x") { $0.active = 1; $0.lastUsed = used }
+        store.adopt(repo: "app", from: "worktree:feature/x", to: "worktree:/w/feat")
+        store.flush()
+        let saved = loadLayout(path: layoutPath(repoName: "app", home: home)).branches
+        #expect(saved.keys.sorted() == ["worktree:/w/feat"])
+        #expect(saved["worktree:/w/feat"]?.active == 1 && saved["worktree:/w/feat"]?.lastUsed == used)
+        store.update(repo: "app", key: "worktree:other") { $0.active = 2 }
+        store.adopt(repo: "app", from: "worktree:other", to: "worktree:/w/feat")
+        store.adopt(repo: "app", from: "worktree:none", to: "worktree:/w/none")
+        #expect(store.layout(repo: "app").branches["worktree:/w/feat"]?.active == 1)
+        #expect(store.layout(repo: "app").branches.keys.sorted() == ["worktree:/w/feat", "worktree:other"])
+    }
+
     @Test func layoutStoreDebouncesAndFlushes() async throws {
         let home = try tempDirectory().path
         let store = LayoutStore(home: home, debounceMs: 50)

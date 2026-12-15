@@ -76,7 +76,9 @@ final class TabRegistry {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let responder = event.window?.firstResponder
             MainActor.assumeIsolated {
-                guard let self else { return }
+                // a shortcut (⌘1–9, ⌘T) is not typing in the tab; a paste is
+                guard let self, !event.modifierFlags.contains(.command)
+                        || event.charactersIgnoringModifiers?.lowercased() == "v" else { return }
                 if let tab = responder as? TerminalTab {
                     self.onInput?(tab.envId)
                 } else if let view = responder as? NSView, let page = self.editorPage, view.isDescendant(of: page),
@@ -216,22 +218,18 @@ final class TabRegistry {
         tab.onOpenLink = { [weak self] t, link in self?.openLink(link, from: t, env: env) ?? false }
     }
 
-    /// A worktree checked out another branch (`worktreeMoves`): its tabs, which keep running, now
-    /// belong to the environment of the new branch (which has none of its own).
-    func move(from oldId: String, to env: Environment) {
-        guard let tabs = tabsByEnv.removeValue(forKey: oldId) else { return }
-        for tab in tabs {
-            if let terminal = tab as? TerminalTab {
-                terminal.envId = env.id
-                wireLinks(terminal, env: env)
-            } else if let editor = tab as? EditorTab {
-                editor.env = env
+    /// A listing: the open tabs work with their environment as it is now (a worktree keeps its id and
+    /// its tabs through a checkout, but its branch is another one).
+    func update(_ environments: [Environment]) {
+        for env in environments {
+            for tab in tabs(for: env.id) {
+                if let terminal = tab as? TerminalTab {
+                    wireLinks(terminal, env: env)
+                } else if let editor = tab as? EditorTab, editor.env != env {
+                    editor.env = env
+                }
             }
         }
-        tabsByEnv[env.id, default: []].append(contentsOf: tabs)
-        if let active = activeByEnv.removeValue(forKey: oldId) { activeByEnv[env.id] = active }
-        onChange?(oldId)
-        onChange?(env.id)
     }
 
     private func nextId(env: Environment, kind: TabKind) -> String {

@@ -361,6 +361,17 @@ describe('sessions follow their worktree across a checkout', () => {
     ]);
   });
 
+  test('freeSessionName: a name another worktree runs an agent under is not attached to', () => {
+    const { freeSessionName, worktreeSessionKey } = jest.requireActual<typeof import('../agent-session')>('../agent-session');
+    const own = agentSessionName(...repo, worktreeSessionKey('feat-b', wt));
+    expect(freeSessionName(b, [], wt, own)).toBe(b);
+    expect(freeSessionName(b, [{ name: b, worktree: wt }], wt, own)).toBe(b);
+    expect(freeSessionName(b, [{ name: b, worktree: '' }], wt, own)).toBe(b);
+    expect(freeSessionName(b, [{ name: b, worktree: '/r/elsewhere' }], wt, own)).toBe(own);
+    // still a kunj agent name, found again by its tag
+    expect(worktreeAgentSessions([{ name: own, worktree: wt }], b, wt)).toEqual([{ session: own, id: null }]);
+  });
+
   test('pickSession prefers the current name, then any session with the id, else the current name', () => {
     const found = [{ session: a, id: null }, { session: b, id: null }, { session: a + '-a-x', id: 'x' }];
     expect(pickSession(found, null, b)).toBe(b);
@@ -437,6 +448,25 @@ describe('resuming a Claude conversation', () => {
     expect(items[0].savedAt).toBe(new Date(2000_000).toISOString());
     // tmux could not be asked: nothing is left out as running
     expect(savedAgents(dir, 'kunj-r-main', null)).toHaveLength(3);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  test('savedAgents goes by the worktree a conversation was started in, not by the branch', () => {
+    const { savedByOtherWorktree } = jest.requireActual<typeof import('../agent-session')>('../agent-session');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kunj-saved-'));
+    const [here, there] = ['here', 'there'].map(d => path.join(dir, d));
+    for (const d of [here, there]) fs.mkdirSync(d);
+    fs.mkdirSync(path.join(dir, 'agent-resume'));
+    const save = (session: string, body: unknown) => fs.writeFileSync(agentResumeFile(dir, session), JSON.stringify(body));
+    save('kunj-r-old-aaaaaa-a-1', { session_id: 'mine', cwd: here }); // before this worktree's checkout
+    save('kunj-r-now-bbbbbb', { session_id: 'theirs', cwd: there }); // this branch's name, another worktree's
+    save('kunj-r-now-bbbbbb-a-2', { session_id: 'unknown' }); // does not say where: by name
+    save('kunj-r-now-bbbbbb-a-3', { session_id: 'gone', cwd: '/nowhere/removed' }); // its worktree is gone: by name
+    const scope = { worktree: here, others: [there] };
+    expect(savedAgents(dir, 'kunj-r-now-bbbbbb', [], scope).map(s => [s.id, s.conversation]).sort())
+      .toEqual([['1', 'mine'], ['2', 'unknown'], ['3', 'gone']]);
+    expect(savedByOtherWorktree(dir, 'kunj-r-now-bbbbbb', scope)).toBe(true);
+    expect(savedByOtherWorktree(dir, 'kunj-r-now-bbbbbb-a-3', scope)).toBe(false);
     fs.rmSync(dir, { recursive: true });
   });
 

@@ -89,7 +89,7 @@ public func searchArguments(_ q: SearchQuery, env: Environment) -> [String] {
     if q.word { args.append("-w") }
     switch q.scope {
     case .environment:
-        args += ["--in", env.kind == .container ? "containers" : "worktrees", "--branch=\(env.branch)"]
+        args += ["--in", env.kind == .container ? "containers" : "worktrees", "--branch=\(env.detached ? env.target : env.branch)"]
     case .worktrees:
         args += ["--in", "worktrees"]
     case .everywhere:
@@ -100,10 +100,13 @@ public func searchArguments(_ q: SearchQuery, env: Environment) -> [String] {
 
 // ---- the result tree
 
-/// Where a match is: the environment (by kind and branch, in the searched repository) and the spot.
+/// Where a match is: the environment (a worktree by its path, a container by its branch, in the
+/// searched repository) and the spot.
 public struct SearchTarget: Equatable, Hashable, Sendable {
     public var kind: EnvironmentKind
     public var branch: String
+    /// The worktree's path; nil for a container
+    public var worktree: String? = nil
     public var path: String
     public var line: Int
     public var column: Int
@@ -137,7 +140,8 @@ public func searchTree(_ result: SearchJson, grouped: Bool) -> [SearchNode] {
         default: continue
         }
         let branch = source.branch ?? "(detached)"
-        let prefix = "\(kind.rawValue)|\(branch)"
+        // two detached worktrees have no branch to tell them apart
+        let prefix = "\(kind.rawValue)|\(source.branch ?? source.path ?? branch)"
         var files: [SearchNode] = []
         var order: [String] = []
         var byPath: [String: [SearchMatch]] = [:]
@@ -151,7 +155,7 @@ public func searchTree(_ result: SearchJson, grouped: Bool) -> [SearchNode] {
             let truncated = source.truncated && i == order.count - 1
             let children = matches.map { m in
                 SearchNode(kind: .match(m), key: "\(prefix)|\(path)|\(m.line):\(m.column)",
-                           target: SearchTarget(kind: kind, branch: branch, path: path, line: m.line,
+                           target: SearchTarget(kind: kind, branch: branch, worktree: kind == .worktree ? source.path : nil, path: path, line: m.line,
                                                 column: m.column, length: m.length),
                            children: [])
             }

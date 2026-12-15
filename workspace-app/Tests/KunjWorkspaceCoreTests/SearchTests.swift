@@ -24,6 +24,13 @@ import Testing
             == ["search", "--regexp=needle", "-F", "-i", "--in", "containers", "--branch=feature/x"])
     }
 
+    /// Without a branch (a rebase) the worktree is searched by its path
+    @Test func aDetachedWorktreeIsSearchedByPath() {
+        var e = env("detached@abc1234")
+        e.detached = true
+        #expect(searchArguments(SearchQuery(text: "x"), env: e).last == "--branch=/r/app")
+    }
+
     /// A query or branch that starts with `-` is an option value, never an option
     @Test func optionsAndScopes() {
         let q = SearchQuery(text: "-v", ignoreCase: false, word: true, regex: true, scope: .everywhere)
@@ -55,7 +62,7 @@ import Testing
         let tree = searchTree(r, grouped: false)
         #expect(tree.map(\.key) == ["worktree|main|README.md", "worktree|main|src/a.ts"])
         #expect(tree[1].kind == .file(path: "src/a.ts", count: 2, truncated: false))
-        #expect(tree[1].children[1].target == SearchTarget(kind: .worktree, branch: "main", path: "src/a.ts",
+        #expect(tree[1].children[1].target == SearchTarget(kind: .worktree, branch: "main", worktree: r.sources[0].path, path: "src/a.ts",
                                                            line: 2, column: 4, length: 6))
         #expect(tree[1].target == tree[1].children[0].target)
     }

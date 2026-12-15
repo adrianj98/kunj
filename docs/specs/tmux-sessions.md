@@ -77,14 +77,19 @@ prefers the current branch's name, then any of the worktree's sessions with that
 `kunj worktree shell [--kill]`; `--kill` still ends the current names as before and the tagged ones on
 top. Container sessions are unaffected: a container is named after its branch label, not its checkout.
 
-The workspace app keys an environment by `repo|worktree|branch`, so a checkout gives the worktree a new
-id. `worktreeMoves()` (KunjWorkspaceCore) finds a worktree listed at the same path under another
-branch, when the old id is gone and the new one was not listed before; `EnvironmentStore` reports
-them through `onWorktreesMoved` before `onChange`. The app then moves, in this order, the layout
-keeper's restored state and saved entry (tabs, `lastActivity`; not over an entry the new branch
-already has), the registry's tabs (`TabRegistry.move`: a terminal's `envId` and link handler, an
-editor's `env`; the processes keep running) and the selection. A tab's spec is never re-run, and
-closing a moved tab runs `kunj agent stop <new branch> --session <id>`, which the CLI resolves by tag.
+A worktree's **identity is its path**, everywhere; the branch only makes names readable:
+
+* A name the current branch gives can belong to another worktree that had the branch before. Then
+  `freeSessionName()` picks a name of this worktree's own (`worktreeSessionKey()`), instead of attaching to,
+  and re-tagging, the other one's agent. `worktree shell --kill` ends only the worktree's own shells.
+* A detached worktree (a rebase, a tag) keeps its agents: `WorktreeInfo.agent` is set for it, and
+  `kunj agent` works there under kunj's `detached@<sha>` label (`worktreeLabel()`).
+* Saved conversations are matched by the `cwd` in the resume file (`savedAgents(…, scope)`), so a resume
+  finds a conversation had on an earlier branch, and never takes another worktree's.
+* The workspace app's id for a worktree is `repo|worktree|<path>` (`worktreeId()`), its layout key
+  `worktree:<path>`, and it names worktrees to kunj by path (`Environment.target`). Row, tabs, layout and
+  selection stay through a checkout or a rebase. Layout entries of earlier builds (`worktree:<branch>`)
+  are taken over once (`LayoutStore.adopt`); saved ids by branch still resolve (`findEnvironment()`).
 
 ## Quitting and resuming
 

@@ -4,7 +4,7 @@ import KunjWorkspaceCore
 /// One environment in the sidebar (DESIGN.md "Sidebar row"): padding 9 × 10 inside a 1 px border,
 /// radius 6; dot · branch (sans 13/500) · relative time (mono 11, `muted`), then indented 15 px:
 /// a merged-PR mark (purple, 12 px) before the time when the branch's pull request is merged; then
-/// the kind icon (11 px, a branch or a box), a worktree's folder when it is not named like the branch
+/// the kind icon (11 px, a branch or a box), the repository when the list is not grouped, a worktree's folder when it is not named like the branch
 /// (mono 11; the full path in the tooltip) · status verb
 /// (sans 11, `amber` when waiting), and at the right, while the mouse is over the sidebar, the CPU and
 /// memory of the worktree's kunj sessions (mono 11, `muted`, `amber` from 50 % CPU) when the whole line fits. Selected: `raised` fill and
@@ -33,6 +33,8 @@ final class SidebarRowView: NSView {
     var selected: Bool {
         didSet { if selected != oldValue { needsDisplay = true; setAccessibilitySelected(selected) } }
     }
+    /// The list is not grouped: the row names its repository.
+    var showsRepo = false { didSet { if showsRepo != oldValue { needsDisplay = true; describe() } } }
     /// Marked for a bulk action (the sidebar's `RowSelection`).
     var marked = false {
         didSet { if marked != oldValue { needsDisplay = true } }
@@ -61,7 +63,7 @@ final class SidebarRowView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private func describe() {
-        setAccessibilityLabel([environment.branch, [environment.kind.rawValue, sidebarFolder(environment)].compactMap { $0 }
+        setAccessibilityLabel([environment.branch, [environment.kind.rawValue, sidebarPlace(environment, showsRepo: showsRepo)].compactMap { $0 }
             .joined(separator: " "), environment.statusVerb].joined(separator: ", "))
         toolTip = environment.path
     }
@@ -113,7 +115,7 @@ final class SidebarRowView: NSView {
         let lineColor = theme.color(selected ? \.text2 : \.muted)
         let caption = DesignTokens.TypeScale.caption
         var right = bounds.maxX - padH
-        let folder = sidebarFolder(environment)
+        let folder = sidebarPlace(environment, showsRepo: showsRepo)
         let iconSize: CGFloat = 11
         // the usage only where icon, folder · verb still fit whole: the verb is the waiting signal
         if showUsage, let usage {
@@ -130,7 +132,9 @@ final class SidebarRowView: NSView {
             .draw(in: NSRect(x: x, y: line2 - iconSize / 2, width: iconSize, height: iconSize), color: lineColor)
         x += iconSize + 6
         if let folder {
-            x += draw(folder, font: Theme.mono(caption), color: lineColor, in: x, width: right - x, midY: line2) + 6
+            // a long place is cut, not the status after it
+            let status = 6 + width("·", Theme.sans(caption)) + 6 + width(statusVerb, Theme.sans(caption))
+            x += draw(folder, font: Theme.mono(caption), color: lineColor, in: x, width: max(40, right - x - status), midY: line2) + 6
             x += draw("·", font: Theme.sans(caption), color: theme.color(\.faintest),
                       in: x, width: right - x, midY: line2) + 6
         }

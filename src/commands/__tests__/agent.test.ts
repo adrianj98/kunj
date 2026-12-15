@@ -520,7 +520,7 @@ describe('saved and forget', () => {
     tmuxSessions.mockResolvedValue([`${session}-a-2`]);
     savedAgents.mockReturnValue([item('1'), item(null)]);
     await new AgentCommand().execute('saved', 'feature-a', { json: true } as any);
-    expect(savedAgents).toHaveBeenCalledWith('/h/.kunj/app', session, [`${session}-a-2`]);
+    expect(savedAgents).toHaveBeenCalledWith('/h/.kunj/app', session, [`${session}-a-2`], { worktree: '/wt/feature-a', others: [] });
     expect(JSON.parse(stdout.join(''))).toEqual({ branch: 'feature-a', worktree: '/wt/feature-a', items: [item('1'), item(null)] });
   });
 
@@ -660,6 +660,28 @@ describe('plan', () => {
     expect(env).not.toHaveProperty('KUNJ_AGENT_PLAN');
     expect(env).not.toHaveProperty('CLAUDE_CODE_ENABLE_TODO_TOOLS');
     expect(env.KUNJ_BRANCH).toBe('feature-a');
+  });
+
+  test('a detached worktree keeps its agent, found by the worktree\'s path', async () => {
+    const { readTaggedTmuxSessions } = jest.requireMock<any>('../../lib/agent-session');
+    const { listWorktreesDetailed } = jest.requireMock<any>('../../lib/worktree');
+    listWorktreesDetailed.mockResolvedValueOnce({
+      repoRoot: '/wt', gitCommonDir: '/wt/.git',
+      worktrees: [{ branch: null, detached: true, name: 'detached@abc1234', path: '/wt/feature-a', exists: true, bare: false, sessions: [], isCurrent: true }],
+    });
+    readTaggedTmuxSessions.mockResolvedValueOnce([{ name: session, worktree: '/wt/feature-a' }]);
+    await new AgentCommand().execute('status', '/wt/feature-a', { json: true });
+    expect(JSON.parse(stdout.join(''))).toMatchObject({ branch: 'detached@abc1234', worktree: '/wt/feature-a', session, running: true });
+  });
+
+  test('an agent another worktree started on this branch is not attached to: this worktree starts its own', async () => {
+    const { readTaggedTmuxSessions } = jest.requireMock<any>('../../lib/agent-session');
+    readTaggedTmuxSessions.mockResolvedValueOnce([{ name: session, worktree: '/wt/moved-away' }]);
+    await new AgentCommand().execute('start', 'feature-a', { detach: true, json: true });
+    const result = JSON.parse(stdout.join(''));
+    expect(result.started).toBe(true);
+    expect(result.session).toMatch(/^kunj-app-feature-a-.*-[0-9a-f]{6}$/);
+    expect(result.session).not.toBe(session);
   });
 
   test('a session tagged with another worktree is not listed here by its name, even with a record', async () => {

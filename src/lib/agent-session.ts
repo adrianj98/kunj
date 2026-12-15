@@ -217,6 +217,19 @@ export function pickSession(found: Array<{ session: string; id: string | null }>
   return same.find(s => s.session === current)?.session ?? same[0]?.session ?? current;
 }
 
+// A worktree's identity is its path; the branch only makes its session names readable. So the name the
+// current branch gives can already be another worktree's: that one had the branch checked out when its
+// agent started and has moved on since. Attaching to it (`new-session -A`) would show this worktree the
+// other one's agent and re-tag it. `alternate` is used then.
+export function freeSessionName(name: string, sessions: TaggedTmuxSession[], worktree: string, alternate: string): string {
+  return sessions.some(s => s.name === name && s.worktree !== '' && !sameWorktree(s.worktree, worktree)) ? alternate : name;
+}
+
+// The branch part of `alternate`: names this worktree as well, so its hash is its own
+export function worktreeSessionKey(branch: string, worktree: string): string {
+  return `${branch}@${path.resolve(worktree)}`;
+}
+
 // One session by exact name (`=`), for when the full listing failed; any failure reads as absent
 export async function hasTmuxSession(name: string): Promise<boolean> {
   try {
@@ -419,9 +432,49 @@ export interface SavedAgent {
   suspended?: boolean;
 }
 
-// The saved conversations of a branch's agent sessions (`base` and `base-a-<id>`) whose session is
-// not running, newest first. `running` null: tmux could not be asked, so none is left out.
-export function savedAgents(kunjDir: string, base: string, running: string[] | null): SavedAgent[] {
+// The directory a saved conversation was started in (its worktree: agentArgv starts the agent there);
+// null when the file does not say (an Antigravity one from an earlier kunj)
+function savedCwd(file: string): string | null {
+  try {
+    const cwd = JSON.parse(fs.readFileSync(file, 'utf8'))?.cwd;
+    return typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : null;
+  } catch {
+    return null;
+  }
+}
+
+function realPath(p: string): string {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** The worktree asked about and the repository's other ones, to tell whose a saved conversation is. */
+export interface WorktreeScope {
+  worktree: string;
+  others: string[];
+}
+
+// 'own': started in this worktree; 'other': in another one that still exists; null: unknown
+function savedOwner(cwd: string | null, scope: WorktreeScope): 'own' | 'other' | null {
+  if (!cwd) return null;
+  const dir = realPath(cwd);
+  if (dir === realPath(scope.worktree)) return 'own';
+  return scope.others.some(o => realPath(o) === dir) ? 'other' : null;
+}
+
+/** Whether the conversation saved under `session` is another worktree's: starting here would overwrite it. */
+export function savedByOtherWorktree(kunjDir: string, session: string, scope: WorktreeScope): boolean {
+  return savedOwner(savedCwd(agentResumeFile(kunjDir, session)), scope) === 'other';
+}
+
+// The saved conversations of a worktree's agent sessions whose session is not running, newest first:
+// the ones started in it, whatever branch it had checked out then, and, when a file does not say
+// where, the ones named after its current branch (`base` and `base-a-<id>`). Without `scope` only the
+// names count. `running` null: tmux could not be asked, so none is left out.
+export function savedAgents(kunjDir: string, base: string, running: string[] | null, scope?: WorktreeScope): SavedAgent[] {
   const dir = path.join(kunjDir, 'agent-resume');
   let names: string[];
   try {
@@ -433,9 +486,11 @@ export function savedAgents(kunjDir: string, base: string, running: string[] | n
   for (const name of names) {
     if (!name.endsWith('.json')) continue;
     const session = name.slice(0, -'.json'.length);
-    const id = agentSessionId(session, base);
-    if (id === undefined || running?.includes(session)) continue;
+    if (running?.includes(session)) continue;
     const file = path.join(dir, name);
+    const owner = scope ? savedOwner(savedCwd(file), scope) : null;
+    const id = owner === 'own' ? agentIdOf(session) : owner === 'other' ? undefined : agentSessionId(session, base);
+    if (id === undefined) continue;
     const conversation = readAgentResume(file);
     if (!conversation) continue;
     let saved: any = null;

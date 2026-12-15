@@ -65,21 +65,25 @@ func parseDate(_ s: String) -> Date? {
 }
 
 /// Builds a repository's environments from its `worktree list` and `ct list` results: worktrees by
-/// branch (bare and detached entries skipped), then containers by branch.
+/// branch (bare entries skipped; a detached one, as during a rebase, keeps its row under kunj's name
+/// for it), then containers by branch.
 public func mergeEnvironments(
     repo: RepoRef, worktrees: WorktreeListJson?, containers: Result<ContainerListJson, KunjCLIError>
 ) -> RepoEnvironments {
     let trees: [Environment] = (worktrees?.worktrees ?? []).compactMap { w in
-        guard !w.bare, !w.detached, let branch = w.branch else { return nil }
+        guard !w.bare else { return nil }
+        let branch = w.branch ?? w.name
         let agent = w.agent
-        return Environment(
-            id: environmentId(repo: repo.name, kind: .worktree, branch: branch), kind: .worktree, repo: repo,
+        var env = Environment(
+            id: worktreeId(repo: repo.name, path: w.path), kind: .worktree, repo: repo,
             branch: branch, path: w.path, containerName: nil, state: w.exists ? .ok : .missing,
             agent: agent.map { agentActivity(running: $0.running, state: $0.state) } ?? .unknown,
             agentSession: agent?.session, dirty: w.status?.dirty, changedFiles: w.status?.changedFiles ?? w.changedFiles,
             ahead: w.status?.ahead, behind: w.status?.behind, upstream: w.status?.upstream,
             pullRequest: w.pullRequest, ports: [], services: [], createdAt: nil, exists: w.exists, isMain: w.isMain,
             agentSessions: agent?.sessions)
+        env.detached = w.branch == nil
+        return env
     }.sorted(by: byBranch)
 
     var backend = BackendState.docker

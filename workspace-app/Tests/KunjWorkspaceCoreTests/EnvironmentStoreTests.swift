@@ -67,7 +67,7 @@ private func sleepMs(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms
         store.onChange = { changes += 1 }
         await store.refreshAll()
         #expect(store.repos.map(\.repo) == [repoA, repoB])
-        #expect(store.repos[0].environments.count == 4)
+        #expect(store.repos[0].environments.count == 5)
         #expect(store.lastError == nil)
         #expect(changes == 1)
         let id = environmentId(repo: "alertd-core", kind: .container, branch: "feat/llm-insights")
@@ -121,8 +121,8 @@ private func sleepMs(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms
         #expect(fake.count("all") == 1)
         // The worktree half is kept and re-merged with the failed container half.
         #expect(store.repos[1].backend == .unavailable("Docker is not running"))
-        #expect(store.repos[1].environments.map(\.kind) == [.worktree, .worktree, .worktree])
-        #expect(store.repos[0].environments.count == 4)
+        #expect(store.repos[1].environments.map(\.kind) == [.worktree, .worktree, .worktree, .worktree])
+        #expect(store.repos[0].environments.count == 5)
     }
 
     @Test func gitEventKeepsContainers() async {
@@ -131,7 +131,7 @@ private func sleepMs(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms
         await store.refreshAll()
         store.handle(.git(repoRoot: repoA.root))
         await sleepMs(150)
-        #expect(store.repos[0].environments.map(\.kind) == [.worktree, .worktree, .worktree, .container])
+        #expect(store.repos[0].environments.map(\.kind) == [.worktree, .worktree, .worktree, .worktree, .container])
         #expect(store.repos[0].backend == .docker)
     }
 
@@ -224,7 +224,7 @@ private func sleepMs(_ ms: UInt64) async { try? await Task.sleep(nanoseconds: ms
         await store.refreshAll()
         fake.worktreesFail = true
         await store.refreshRepo(root: repoA.root)
-        #expect(store.repos[0].environments.count == 4)
+        #expect(store.repos[0].environments.count == 5)
         #expect(store.lastError?.message == "worktree list failed")
         fake.worktreesFail = false
         await store.refreshRepo(root: repoA.root)

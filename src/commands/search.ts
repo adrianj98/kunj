@@ -12,7 +12,7 @@ import chalk from 'chalk';
 import * as path from 'path';
 import { BaseCommand } from '../lib/command';
 import { UserError } from '../lib/errors';
-import { listWorktreesDetailed } from '../lib/worktree';
+import { listWorktreesDetailed, samePath } from '../lib/worktree';
 import type { WorktreeInfo } from '../lib/worktree';
 import { getWorkLogDir } from '../lib/work-log';
 import {
@@ -109,7 +109,7 @@ export class SearchCommand extends BaseCommand {
 
     const worktrees = scopes.includes('worktrees')
       ? listing.worktrees
-          .filter(wt => wt.exists && !wt.bare && wanted(wt.branch) && (!options.current || wt.isCurrent))
+          .filter(wt => wt.exists && !wt.bare && (wanted(wt.branch) || branches.some(b => path.isAbsolute(b) && samePath(b, wt.path))) && (!options.current || wt.isCurrent))
           .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || (a.branch ?? '').localeCompare(b.branch ?? ''))
       : [];
 

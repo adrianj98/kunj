@@ -54,7 +54,7 @@ export function agyHook(event: string, input: any, env: AgyHookEnv, opts: { now?
   // SessionStart does not fire when a conversation is resumed, so each prompt saves it too
   const saveConversation = () => {
     if (!env.KUNJ_AGENT_RESUME || !conversation) return;
-    const saved = { session_id: conversation, agent: 'antigravity', ...(typeof input.transcriptPath === 'string' ? { transcript_path: input.transcriptPath } : {}) };
+    const saved = { session_id: conversation, agent: 'antigravity', ...(env.KUNJ_WORKTREE ? { cwd: env.KUNJ_WORKTREE } : {}), ...(typeof input.transcriptPath === 'string' ? { transcript_path: input.transcriptPath } : {}) };
     try { fs.writeFileSync(env.KUNJ_AGENT_RESUME, `${JSON.stringify(saved)}\n`); } catch { /* not resumable */ }
   };
   const transcript = typeof input?.transcriptPath === 'string' ? { transcript_path: input.transcriptPath } : {};

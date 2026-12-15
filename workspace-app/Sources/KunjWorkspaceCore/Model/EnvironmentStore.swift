@@ -35,9 +35,6 @@ public final class EnvironmentStore {
     private var pendingOpens: [PendingAgentOpen] = []
     /// The clock pending opens expire by (tests replace it).
     public var now: () -> Date = Date.init
-    /// Called on the main actor before `onChange` with the worktrees that checked out another
-    /// branch since the last listing (`worktreeMoves`), so their tabs follow them.
-    public var onWorktreesMoved: (([WorktreeMove]) -> Void)?
 
     private let coalesceMs: Int
     private let lister: Lister
@@ -123,10 +120,8 @@ public final class EnvironmentStore {
 
     private func publish(_ repos: [RepoEnvironments], _ error: KunjCLIError?) {
         let changed = repos != self.repos || error != lastError
-        let moves = changed ? worktreeMoves(from: self.repos, to: repos) : []
         self.repos = repos
         lastError = error
-        if !moves.isEmpty { onWorktreesMoved?(moves) }
         if changed { onChange?() }
         if !pendingOpens.isEmpty {
             let (ready, waiting) = resolvePendingOpens(pendingOpens, in: repos, now: now())

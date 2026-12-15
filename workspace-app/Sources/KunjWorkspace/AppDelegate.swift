@@ -138,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windowController.changesColumn.source = DemoChanges()
             windowController.filesColumn.source = DemoFiles()
             windowController.lastActivity = DemoData.lastActivity
+            windowController.sidebar.lastUsed = { DemoData.lastActivity($0.id) }
             windowController.render(repos: DemoData.repos, selected: DemoData.selectedId)
             windowController.setKunjVersion(DemoData.version)
             DemoData.openTabs(in: windowController.terminalColumn)
@@ -325,26 +326,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keeper.listed(store.repos)
             self.windowController.render(repos: store.repos)
             self.runner.listed(store.repos)
+            self.windowController.terminalColumn.registry.update(store.repos.flatMap(\.environments))
             self.windowController.terminalColumn.registry.nameAgents(store.repos.flatMap(\.environments))
             self.windowController.showListingError(store.lastError?.message)
             // a selected environment that could not restore its tabs (stopped) may now
             keeper.selected(self.windowController.selectedEnvironment)
             // an agent started, ended, or began waiting: the Overview window, when open, follows
             self.windowController.overview.planChanged()
-        }
-        // an agent checked out another branch in its worktree: the worktree's tabs (still running,
-        // their tmux sessions found by kunj through the worktree tag), saved layout and selection
-        // follow it to the new branch's environment. The keeper first, so the moved tabs are saved.
-        store.onWorktreesMoved = { [weak self] moves in
-            guard let self else { return }
-            for move in moves {
-                log("\(move.from.id) checked out \(move.to.branch): its tabs move to \(move.to.id)")
-                keeper.moved(move)
-                self.windowController.terminalColumn.registry.move(from: move.from.id, to: move.to)
-                if self.windowController.environmentMoved(from: move.from.id, to: move.to.id) {
-                    UserDefaults.standard.set(move.to.id, forKey: Self.selectedEnvironmentKey)
-                }
-            }
         }
         // an agent handed off with /handoff (kunj agent start --open-in-app): its tab, selected and focused
         store.onOpenAgent = { [weak self] env, id in self?.openHandedOffAgent(env: env, id: id) }
@@ -364,8 +352,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // pick up where the last run left off: its environment, whose tabs then reattach
         if windowController.selectedEnvironment == nil,
            let last = UserDefaults.standard.string(forKey: Self.selectedEnvironmentKey),
-           store.environment(id: last) != nil {
-            windowController.select(last)
+           let env = findEnvironment(id: last, in: store.repos) {
+            windowController.select(env.id)
         }
         windowController.render(repos: store.repos)
         windowController.showListingError(store.lastError?.message)
@@ -418,7 +406,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tabs = registry.tabs(for: id)
             if tabs.indices.contains(index) { registry.activate(tabs[index]) }
         }
-        keeper.onActivity = { [weak self] in self?.windowController.sidebar.refreshTimes() }
+        keeper.onActivity = { [weak self] in self?.windowController.sidebar.activityChanged() }
+        windowController.sidebar.lastUsed = { [weak keeper] env in keeper?.lastUsed(env) }
         // the column already listens to the registry: keep its handler and add the keeper's
         let columnHandler = registry.onChange
         registry.onChange = { [weak keeper, weak self] id in
@@ -443,20 +432,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return keeper
     }
 
-    /// `-openTabs "<environment id>#<kind>,…"` (e.g. `kunj|worktree|main#shell,kunj|worktree|main#agent`)
+    /// `-openTabs "<environment id, or its repo|kind|branch>#<kind>,…"` (e.g. `kunj|worktree|main#shell,kunj|worktree|main#agent`)
     /// selects each environment and opens the tab after the first listing: a way to check
     /// terminals without a person at the keyboard. An entry without `#<kind>` only selects (which
     /// restores the environment's saved tabs).
     private func openTabsFromArguments() {
         guard let raw = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["openTabs"] as? String
         else { return }
+        let select = { (id: String) in
+            self.windowController.select(findEnvironment(id: id, in: self.store?.repos ?? [])?.id ?? id)
+        }
         for entry in raw.split(separator: ",") {
             guard let hash = entry.lastIndex(of: "#"), let kind = TabKind(rawValue: String(entry[entry.index(after: hash)...]))
             else {
-                windowController.select(String(entry))
+                select(String(entry))
                 continue
             }
-            windowController.select(String(entry[..<hash]))
+            select(String(entry[..<hash]))
             openTab(kind)
         }
     }
@@ -631,7 +623,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 kills.append(sessionKillArguments(env: env, kind: tab.kind, session: session))
             } else if tab.kind == .agent {
                 // a tab saved before sessions: the branch's default agent session
-                kills.append(env.kind == .worktree ? ["agent", "stop", env.branch]
+                kills.append(env.kind == .worktree ? ["agent", "stop", env.target]
                              : ["ct", "agent", env.branch, "--kill"] + env.remoteArguments)
             }
             registry.replace(tab, env: env, spec: spec, start: false)
@@ -857,6 +849,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// default) only those with an open session; saved app-wide.
     @objc func toggleEmptyRepos(_ sender: Any?) {
         setViewPreference(Self.showEmptyReposKey, !UserDefaults.standard.bool(forKey: Self.showEmptyReposKey))
+    }
+
+    /// View > Group Sessions By and Sort Sessions By; also in the sidebar's list menu.
+    @objc func chooseSidebarGrouping(_ sender: NSMenuItem) {
+        (sender.representedObject as? String).flatMap(SidebarGrouping.init).map { windowController.sidebar.grouping = $0 }
+    }
+    @objc func chooseSidebarSort(_ sender: NSMenuItem) {
+        (sender.representedObject as? String).flatMap(SidebarSort.init).map { windowController.sidebar.sort = $0 }
     }
 
     /// View > Show/Hide Files (⌘⇧E) and the tab bar's pill; saved app-wide.
@@ -1293,7 +1293,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // container of the repository when the scope is wider), at its line
         windowController.filesColumn.searchPanel.onOpen = { [weak self, weak column] target, from in
             guard let self, let column else { return }
-            let id = environmentId(repo: from.repo.name, kind: target.kind, branch: target.branch)
+            let id = target.worktree.map { worktreeId(repo: from.repo.name, path: $0) }
+                ?? environmentId(repo: from.repo.name, kind: target.kind, branch: target.branch)
             guard let env = id == from.id ? from : self.store?.environment(id: id) else {
                 column.showMessage("\(target.branch) is not in the list of environments")
                 return
@@ -1478,7 +1479,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Show Repositories Without Sessions", action: #selector(toggleEmptyRepos(_:)),
                      keyEquivalent: "").target = self
+        menu.addItem(submenu("Group Sessions By", SidebarGrouping.allCases.map { ($0.title, $0.rawValue) },
+                             #selector(chooseSidebarGrouping(_:))))
+        menu.addItem(submenu("Sort Sessions By", SidebarSort.allCases.map { ($0.title, $0.rawValue) },
+                             #selector(chooseSidebarSort(_:))))
         return menu
+    }
+
+    private func submenu(_ title: String, _ choices: [(title: String, value: String)], _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: title)
+        for choice in choices {
+            let i = NSMenuItem(title: choice.title, action: action, keyEquivalent: "")
+            i.target = self
+            i.representedObject = choice.value
+            menu.addItem(i)
+        }
+        item.submenu = menu
+        return item
     }
 
     /// Environment: the header's buttons (Shell ⌘T, Agent ⌘⇧A, Open in VS Code ⌘O, Create PR ⌘⇧P),
@@ -1599,6 +1617,12 @@ extension AppDelegate: NSMenuItemValidation {
             return item.tag <= (windowController?.visibleEnvironmentIds.count ?? 0)
         case #selector(toggleEmptyRepos(_:)):
             item.state = UserDefaults.standard.bool(forKey: Self.showEmptyReposKey) ? .on : .off
+            return true
+        case #selector(chooseSidebarGrouping(_:)):
+            item.state = (item.representedObject as? String) == windowController?.sidebar.grouping.rawValue ? .on : .off
+            return true
+        case #selector(chooseSidebarSort(_:)):
+            item.state = (item.representedObject as? String) == windowController?.sidebar.sort.rawValue ? .on : .off
             return true
         case #selector(toggleChanges(_:)):
             item.title = windowController?.changesVisible == true ? "Hide Changes" : "Show Changes"

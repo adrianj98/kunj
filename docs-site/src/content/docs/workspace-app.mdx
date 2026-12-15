@@ -73,7 +73,10 @@ is slow to start, the window shows a spinner with "Loading sessions…" and the 
   them all. A repository with no open session is hidden; turn on **View > Show Repositories
   Without Sessions** to list them all. Search and **New session** still reach hidden ones.
   Click a repository's name to collapse it to just the name (▸, with its count of open sessions),
-  and again to open it (▾). The app remembers which are collapsed; a search shows their matches anyway. Right-click a row for the same actions as the menu bar app (open it, a new shell or
+  and again to open it (▾). The app remembers which are collapsed; a search shows their matches anyway.
+  The button beside the search (also in the **View** menu) groups the sessions **by repository** or
+  not at all, and sorts them **by name** or by **last used**: the session you typed in most recently
+  comes first. Without groups, each row names its repository. Right-click a row for the same actions as the menu bar app (open it, a new shell or
   agent, VS Code, the pull request, container start/stop, copy path or branch) plus **Close
   Session** and **Delete Worktree…** / **Delete Container…**. Closing a session (also ⌘⇧W) closes
   its tabs and ends all its tmux sessions, shells and agents. A row shows the branch, when you last did something in it (a purple merge mark before the
@@ -84,9 +87,9 @@ is slow to start, the window shows a spinner with "Loading sessions…" and the 
   worktree's folder (hover for the full path) when it is not named like the branch (the same letters
   and digits, so `feature-x` for `feature/x`), as after an agent checks out another branch. While the mouse is over
   the sidebar, a worktree also shows the CPU and memory of its agents and shells at the right
-  (`65% 425M`, amber from 50% CPU), updated every 5 seconds. When an agent checks out another branch in its
-  worktree, the row moves to the new branch and keeps its tabs, which stay attached to the same agents
-  and shells. Drag the line beside the sidebar, between the terminal and the Changes column, before
+  (`65% 425M`, amber from 50% CPU), updated every 5 seconds. A row is a worktree, not a branch: when
+  another branch is checked out there, or none during a rebase (*detached@1a2b3c4*), it stays in
+  the list with its tabs, agents and shells. Drag the line beside the sidebar, between the terminal and the Changes column, before
   the Files column or after the Changes file list to resize them; a double-click on the line puts it
   back, and the widths are kept for the next launch. The dot is
   green while an agent works, amber when it waits for you. A worktree and a container on the same
@@ -303,7 +306,7 @@ each, after one confirmation.
 The app remembers each environment's tabs in `~/.kunj/<repo>/workspace.json`. The first time you
 select an environment after launching, its shells and agents reattach, and its files reopen. A stopped container's tabs come back once it runs. Command tabs
 are not restored. The time on each sidebar row is your last activity there (typing in one of its
-tabs, or the branch changing), kept in the same file.
+tabs, or the branch changing), kept in the same file; sorted by last used, it is when you last typed there.
 
 ## Overview
 

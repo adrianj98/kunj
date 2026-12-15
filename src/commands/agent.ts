@@ -8,9 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { getKunjDir, loadResolvedConfig } from '../lib/config';
 import { getCurrentBranch } from '../lib/git';
-import { findWorktreeIn, listWorktreesDetailed } from '../lib/worktree';
+import { findWorktreeIn, listWorktreesDetailed, worktreeLabel } from '../lib/worktree';
 import { repoIdentity } from '../lib/repo-identity';
-import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, agentSessionId, readAgentResumeKind, clearAgentState, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, AGENT_NAMES, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
+import { AgentError, NO_TMUX_HINT, agentArgv, agentCommand, agentRunning, agentSessionName, agentResumeFile, agentStateDir, agentStateFile, readAgentResume, savedAgents, savedByOtherWorktree, freeSessionName, worktreeSessionKey, agentSessionId, readAgentResumeKind, clearAgentState, withTeleportGuard, teleportOutcome, agentSuspendedFile, checkTeleportId, checkShellSessionId, directArgv, hasTmuxSession, hostRunArgv, hostSecretEnv, killTmuxSession, killTmuxSessionIfExists, pickSession, readAgentState, readTaggedTmuxSessions, loginShell, worktreeAgentSessions, runTmux, AGENT_NAMES, agentPromptFile, execScript, kunjSelf, shQuote } from '../lib/agent-session';
 import { adapterFor, adapterOf } from '../lib/agents';
 import { activePlans, buildOverview, subagentLabel } from '../lib/agent-overview';
 import { PLAN_ENV, agentPlanDir, agentPlanFile, recordedPlanSessions, parentLine, planNudge, planPosition, readPlanFile, reducePlan } from '../lib/agent-plan';
@@ -141,21 +141,34 @@ export class AgentCommand extends BaseCommand {
     if (verb === 'plan') return this.plan(listing, target, opts);
     if (verb === 'overview') return this.overview(listing, opts);
     const name = target ?? (await getCurrentBranch());
-    const wt = name ? findWorktreeIn(listing.worktrees, name) : null;
-    if (!wt || !wt.branch || !wt.exists || wt.bare) {
+    const wt = name ? findWorktreeIn(listing.worktrees, name) : listing.worktrees.find(w => w.isCurrent) ?? null;
+    if (!wt || !wt.exists || wt.bare) {
       throw new AgentError('no-worktree', `No worktree for ${name || 'the current directory'}. See \`kunj worktree list\`, or create one with \`kunj worktree add <branch>\`.`);
     }
     const id = opts.session !== undefined ? checkShellSessionId(opts.session) : undefined;
     // An unknown name fails before anything starts (a reattach ignores it: the session runs already)
     if (opts.agent !== undefined) agentCommand(opts.agent, undefined);
     const repo = repoIdentity({ commonDir: listing.gitCommonDir, repoRoot: listing.repoRoot });
-    const base = agentSessionName(repo.name, repo.id, wt.branch);
+    // The branch, or detached@<sha>: names only, the worktree's path is what identifies its agents
+    const label = worktreeLabel(wt);
+    const base = agentSessionName(repo.name, repo.id, label);
     const tmux = await readTaggedTmuxSessions();
     const sessions = Array.isArray(tmux) ? tmux.map(s => s.name) : null;
     // The worktree's agents, also those started before it checked out its current branch (tagged
     // with its path): a reattach, status or stop finds them under their original name
     const found = Array.isArray(tmux) ? worktreeAgentSessions(tmux, base, wt.path) : null;
-    const session = pickSession(found ?? [], id ?? null, agentSessionName(repo.name, repo.id, wt.branch, id));
+    const scope = { worktree: wt.path, others: listing.worktrees.filter(w => w !== wt).map(w => w.path) };
+    const saved = () => savedAgents(getKunjDir(), base, sessions, scope);
+    // Not running: the name its last conversation was saved under (perhaps after an earlier branch), so
+    // a resume finds it; else the current branch's, unless another worktree has an agent under that one
+    const unused = () => {
+      const last = saved().find(s => s.id === (id ?? null));
+      if (last) return last.session;
+      const name = agentSessionName(repo.name, repo.id, label, id);
+      const own = agentSessionName(repo.name, repo.id, worktreeSessionKey(label, wt.path), id);
+      return savedByOtherWorktree(getKunjDir(), name, scope) ? own : freeSessionName(name, Array.isArray(tmux) ? tmux : [], wt.path, own);
+    };
+    const session = found?.some(s => s.id === (id ?? null)) ? pickSession(found, id ?? null, agentSessionName(repo.name, repo.id, label, id)) : unused();
 
     if (verb === 'status') {
       const kunjDir = getKunjDir();
@@ -165,26 +178,27 @@ export class AgentCommand extends BaseCommand {
       });
       const running = id !== undefined || !all ? agentRunning(sessions, session) : all.length > 0;
       if (this.jsonMode) {
-        this.outputJSON({ branch: wt.branch, worktree: wt.path, session, running, ...(all ? { sessions: all } : {}) } satisfies AgentStatusJson);
+        this.outputJSON({ branch: label, worktree: wt.path, session, running, ...(all ? { sessions: all } : {}) } satisfies AgentStatusJson);
       } else {
         const unknown = tmux === 'missing' ? 'unknown (tmux is not installed)' : 'unknown (tmux failed)';
         const state = running === null ? chalk.yellow(unknown) : running ? chalk.green('running') : chalk.dim('not running');
-        console.log(`${wt.branch}: ${state} (${session})`);
+        console.log(`${label}: ${state} (${session})`);
         if (id === undefined && all && all.length > 1) for (const s of all) console.log(`  ${s.session}${s.state ? ` ${s.state}` : ''}`);
       }
       return;
     }
 
     if (verb === 'saved') {
-      const items = savedAgents(getKunjDir(), base, sessions).filter(s => id === undefined || s.id === id);
+      // one per --session id, the newest: that is the one a start with --resume continues
+      const items = saved().filter((s, i, all) => (id === undefined || s.id === id) && all.findIndex(o => o.id === s.id) === i);
       if (this.jsonMode) {
-        this.outputJSON({ branch: wt.branch, worktree: wt.path, items } satisfies AgentSavedJson);
+        this.outputJSON({ branch: label, worktree: wt.path, items } satisfies AgentSavedJson);
       } else if (items.length === 0) {
-        console.log(chalk.dim(`No saved conversation of ${wt.branch} to resume`));
+        console.log(chalk.dim(`No saved conversation of ${label} to resume`));
       } else {
         for (const s of items) {
           const flag = s.id ? ` --session ${s.id}` : '';
-          console.log(`${chalk.bold(s.title ?? '(no prompt yet)')}\n  ${chalk.dim(`${new Date(s.savedAt).toLocaleString()}  kunj agent start ${wt.branch}${flag} --resume`)}`);
+          console.log(`${chalk.bold(s.title ?? '(no prompt yet)')}\n  ${chalk.dim(`${new Date(s.savedAt).toLocaleString()}  kunj agent start ${label}${flag} --resume`)}`);
         }
       }
       return;
@@ -202,8 +216,8 @@ export class AgentCommand extends BaseCommand {
       }
       // --all: every session of the worktree that is not running and left something behind, a saved
       // conversation or only a plan record (an agent ended before its conversation was saved)
-      const recorded = recordedPlanSessions(kunjDir).filter(s => agentSessionId(s, base) !== undefined && !sessions?.includes(s));
-      const targets = opts.all ? [...new Set([...savedAgents(kunjDir, base, sessions).map(s => s.session), ...recorded])] : [session];
+      const recorded = recordedPlanSessions(kunjDir).filter(s => agentSessionId(s, base) !== undefined && !sessions?.includes(s) && !savedByOtherWorktree(kunjDir, s, scope));
+      const targets = opts.all ? [...new Set([...saved().map(s => s.session), ...recorded])] : [session];
       const forgotten: string[] = [];
       for (const t of targets) {
         let gone = false;
@@ -220,7 +234,7 @@ export class AgentCommand extends BaseCommand {
         if (gone) forgotten.push(t);
       }
       if (this.jsonMode) {
-        this.outputJSON({ branch: wt.branch, forgotten } satisfies AgentForgetJson);
+        this.outputJSON({ branch: label, forgotten } satisfies AgentForgetJson);
       } else {
         console.log(forgotten.length ? chalk.green(`✓ Forgot ${forgotten.length} session${forgotten.length === 1 ? '' : 's'} (saved conversation, plan record)`) : chalk.dim('Nothing saved to forget'));
       }
@@ -233,9 +247,9 @@ export class AgentCommand extends BaseCommand {
       const stopped: string[] = [];
       for (const t of targets) if (await killTmuxSessionIfExists(t)) stopped.push(t);
       if (this.jsonMode) {
-        this.outputJSON({ success: true, branch: wt.branch, session, stopped } satisfies AgentStopJson);
+        this.outputJSON({ success: true, branch: label, session, stopped } satisfies AgentStopJson);
       } else {
-        console.log(stopped.length ? chalk.green(`✓ Stopped ${stopped.join(', ')}`) : chalk.dim(`No agent session of ${wt.branch} was running`));
+        console.log(stopped.length ? chalk.green(`✓ Stopped ${stopped.join(', ')}`) : chalk.dim(`No agent session of ${label} was running`));
       }
       return;
     }
@@ -243,10 +257,10 @@ export class AgentCommand extends BaseCommand {
     if (verb === 'stop') {
       if (tmux === 'missing') throw new AgentError('tmux-missing', 'tmux is not installed. Install it (macOS: `brew install tmux`).');
       // When the listing failed, kill-session says whether the session exists
-      if (sessions && !sessions.includes(session)) throw new AgentError('not-running', `No agent is running for ${wt.branch}. Start one with \`kunj agent start ${wt.branch}\`.`);
+      if (sessions && !sessions.includes(session)) throw new AgentError('not-running', `No agent is running for ${label}. Start one with \`kunj agent start ${label}\`.`);
       await killTmuxSession(session);
       if (this.jsonMode) {
-        this.outputJSON({ success: true, branch: wt.branch, session } satisfies AgentStopJson);
+        this.outputJSON({ success: true, branch: label, session } satisfies AgentStopJson);
       } else {
         console.log(chalk.green(`✓ Stopped ${session}`));
       }
@@ -358,10 +372,10 @@ export class AgentCommand extends BaseCommand {
       ? adapter.build({ command: agentCmd, resumeId, teleportId, promptFile: promptCopy, hooks, plan: withPlan, taskList, pluginDir: prepared?.pluginDir ?? null })
       : agentCmd;
     // a teleport keeps its pane open when it fails and drops the placeholder branch once it switched
-    const command = teleportId ? withTeleportGuard(built, wt.branch) : built;
+    const command = teleportId ? withTeleportGuard(built, label) : built;
     const suspendAfter = Number(config.agent?.suspendAfterMinutes ?? 60);
     const vars = {
-      KUNJ_BRANCH: wt.branch, KUNJ_REPO: repo.name, KUNJ_WORKTREE: wt.path, KUNJ_AGENT_STATE: stateFile, KUNJ_AGENT_RESUME: resumeFile,
+      KUNJ_BRANCH: wt.branch ?? '', KUNJ_REPO: repo.name, KUNJ_WORKTREE: wt.path, KUNJ_AGENT_STATE: stateFile, KUNJ_AGENT_RESUME: resumeFile,
       // read only by the hooks that see the agent wait (agent.hooks)
       ...(Number.isFinite(suspendAfter) && suspendAfter > 0 && hooks && integrated ? { KUNJ_AGENT_SUSPEND_AFTER: String(Math.round(suspendAfter * 60)) } : {}),
       ...(withPlan ? { KUNJ_AGENT_PLAN: planFile, ...adapter!.planEnv } : {}),
@@ -389,14 +403,14 @@ export class AgentCommand extends BaseCommand {
           tmux === 'missing' ? '--detach needs tmux, which is not installed. Install it (macOS: `brew install tmux`).'
             : '--detach needs a tmux session; drop --no-tmux (or set agent.tmux to true).');
       }
-      const result: AgentStartJson = { branch: wt.branch, worktree: wt.path, session, id: id ?? null, started: !alreadyRunning, ...(adapter && !alreadyRunning ? { agent: adapter.kind } : {}) };
+      const result: AgentStartJson = { branch: label, worktree: wt.path, session, id: id ?? null, started: !alreadyRunning, ...(adapter && !alreadyRunning ? { agent: adapter.kind } : {}) };
       if (!alreadyRunning) {
-        const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch, [loginShell(), '-lc', command]), vars,
+        const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch ?? undefined, [loginShell(), '-lc', command]), vars,
           { status: config.agent?.tmuxStatus === true, worktree: wt.path, detach: true, openInApp: opts.openInApp, agent: adapter?.kind });
         const code = await runTmux(argv, wt.path, tmuxEnv);
         if (code !== 0) throw new AgentError('start-failed', `tmux could not start ${session} (exit ${code}).`);
         // the skill reports the branch the worktree ended on, or why the teleport failed
-        if (teleportId) result.teleport = await teleportOutcome(session, wt.path, wt.branch);
+        if (teleportId) result.teleport = await teleportOutcome(session, wt.path, label);
       }
       if (this.jsonMode) {
         this.outputJSON(result);
@@ -405,7 +419,7 @@ export class AgentCommand extends BaseCommand {
         const t = result.teleport;
         if (t?.state === 'switched') console.log(chalk.green(`✓ Teleported: the worktree is on ${t.branch}`));
         else if (t) console.log((t.state === 'failed' ? chalk.red : chalk.yellow)(`${t.state === 'failed' ? '✗ Teleport failed' : '… Teleport pending'}: ${t.message}`));
-        console.log(chalk.dim(`  Attach with: kunj agent ${wt.branch}${id ? ` --session ${id}` : ''}`));
+        console.log(chalk.dim(`  Attach with: kunj agent ${label}${id ? ` --session ${id}` : ''}`));
       }
       return;
     }
@@ -413,7 +427,7 @@ export class AgentCommand extends BaseCommand {
     // Host secrets: in tmux, `kunj run` unlocks the vault inside the session (new-session -e would put
     // the values in argv; KUNJ_* stay there); directly, the same resolution in-process.
     if (!direct) {
-      const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch, [loginShell(), '-lc', command]), vars, { status: config.agent?.tmuxStatus === true, worktree: wt.path, openInApp: opts.openInApp, ...(adapter && !inUse ? { agent: adapter.kind } : {}) });
+      const argv = agentArgv(session, wt.path, hostRunArgv(wt.branch ?? undefined, [loginShell(), '-lc', command]), vars, { status: config.agent?.tmuxStatus === true, worktree: wt.path, openInApp: opts.openInApp, ...(adapter && !inUse ? { agent: adapter.kind } : {}) });
       // --exec-script: the terminal's sh becomes the tmux client (EXEC_SCRIPT_RUNNER)
       if (opts.execScript) {
         process.stdout.write(execScript(argv, wt.path, tmuxEnv));
@@ -427,7 +441,7 @@ export class AgentCommand extends BaseCommand {
       process.stdout.write(`exec ${[...kunjSelf(), ...process.argv.slice(2).filter(a => a !== '--exec-script')].map(shQuote).join(' ')}\n`);
       return;
     }
-    const secrets = await hostSecretEnv(wt.branch, wt.path);
+    const secrets = await hostSecretEnv(wt.branch ?? undefined, wt.path);
     // No idle suspend without kunj's own tmux session: an inherited TMUX_PANE would be the user's
     // terminal pane, and the hook would end their tmux session
     const { KUNJ_AGENT_SUSPEND_AFTER: _a, ...directVars } = vars as Record<string, string>;
@@ -508,12 +522,12 @@ export class AgentCommand extends BaseCommand {
   }
 
   private async collectPlans(listing: Awaited<ReturnType<typeof listWorktreesDetailed>>, target: string | undefined, opts: AgentOptions): Promise<AgentPlanItemJson[]> {
-    const usable = listing.worktrees.filter(w => w.branch && w.exists && !w.bare);
+    const usable = listing.worktrees.filter(w => w.exists && !w.bare);
     let worktrees = usable;
     if (!opts.all) {
       const name = target ?? (await getCurrentBranch());
-      const wt = name ? findWorktreeIn(listing.worktrees, name) : null;
-      if (!wt || !wt.branch || !wt.exists || wt.bare) {
+      const wt = name ? findWorktreeIn(listing.worktrees, name) : listing.worktrees.find(w => w.isCurrent) ?? null;
+      if (!wt || !wt.exists || wt.bare) {
         throw new AgentError('no-worktree', `No worktree for ${name || 'the current directory'}. See \`kunj worktree list\`, or use \`kunj agent plan --all\`.`);
       }
       worktrees = [wt];
@@ -536,7 +550,7 @@ export class AgentCommand extends BaseCommand {
 
     const plans: AgentPlanItemJson[] = [];
     for (const wt of worktrees) {
-      const base = agentSessionName(repo.name, repo.id, wt.branch!);
+      const base = agentSessionName(repo.name, repo.id, worktreeLabel(wt));
       const sessions = Array.isArray(tmux) ? worktreeAgentSessions(tmux, base, wt.path) : [];
       for (const session of recorded) {
         const sid = agentSessionId(session, base);
@@ -553,7 +567,7 @@ export class AgentCommand extends BaseCommand {
         const { branch: _branch, transcript, agent: recordedAgent, ...plan } = reducePlan(text, roots);
         const agent = s.agent ?? recordedAgent;
         plans.push({
-          session: s.session, id: s.id, branch: wt.branch!, worktree: wt.path,
+          session: s.session, id: s.id, branch: worktreeLabel(wt), worktree: wt.path,
           running: isRunning, state: isRunning === false ? null : readAgentState(agentStateFile(kunjDir, s.session)),
           ...(agent ? { agent } : {}),
           ...plan, title: plan.title ?? adapterOf(agent ?? 'claude').conversationTitle(transcript),

@@ -39,9 +39,8 @@ final class ActionRunner {
     /// The window alerts are attached to.
     var window: () -> NSWindow? = { nil }
 
-    /// New sessions waiting for their environment to appear in a listing.
     /// New sessions waiting to be selected: once kunj has finished (its hooks too, so their output
-    /// is seen) and a listing shows the environment.
+    /// is seen) and a listing shows the environment. `id` is its `branchId`: the path is kunj's choice.
     private var pending: [(id: String, startAgent: Bool, until: Date, finished: Bool)] = []
     /// How long a new session is waited for (a container's first start can build images).
     private static let pendingTimeout: TimeInterval = 30 * 60
@@ -178,7 +177,7 @@ final class ActionRunner {
         guard !pending.isEmpty else { return }
         let all = repos.flatMap(\.environments)
         for p in pending where p.finished {
-            guard let env = all.first(where: { $0.id == p.id }) else { continue }
+            guard let env = all.first(where: { $0.branchId == p.id }) else { continue }
             let usable = env.kind == .worktree ? env.exists : env.state == .running
             guard usable else { continue }
             pending.removeAll { $0.id == p.id }

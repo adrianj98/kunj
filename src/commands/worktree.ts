@@ -31,6 +31,7 @@ import {
   addWorktree,
   findWorktree,
   findWorktreeIn,
+  worktreeLabel,
   getPullRequestForBranch,
   listWorktreesDetailed,
   pickPullRequest,
@@ -61,7 +62,7 @@ import {
 } from '../lib/keep';
 import { resolveBaseRef } from '../lib/base-branch';
 import { recordRepo } from '../lib/repos';
-import { AgentError, agentArgv, agentSessionName, checkShellSessionId, execScript, hostRunArgv, hostSecretEnv, killTmuxSessionIfExists, kunjSelf, shQuote, killTmuxSessionsWithPrefix, loginShell, pickSession, readTaggedTmuxSessions, runTmux, shellSessionName, worktreeShellSessions } from '../lib/agent-session';
+import { AgentError, agentArgv, freeSessionName, worktreeSessionKey, agentSessionName, checkShellSessionId, execScript, hostRunArgv, hostSecretEnv, killTmuxSessionIfExists, kunjSelf, shQuote, killTmuxSessionsWithPrefix, loginShell, pickSession, readTaggedTmuxSessions, runTmux, shellSessionName, worktreeShellSessions } from '../lib/agent-session';
 import { repoIdentity } from '../lib/repo-identity';
 import type { BranchContainerJson, ShellKillJson, WorktreeJson, WorktreeListContainersJson, WorktreeListJson } from '../lib/json-types';
 import { describeError, formatError, UserError } from '../lib/errors';
@@ -201,16 +202,23 @@ export class WorktreeCommand extends BaseCommand {
     // A shell started before the worktree checked out its current branch keeps that branch's name;
     // its @kunj_worktree tag says it is still this worktree's. Read only when a session is asked for.
     const prefix = killBranch ? shellSessionName(repo.name, repo.id, killBranch, '') : '';
-    const tmux = wt && wt.exists && !wt.bare && (id !== undefined || options.kill) ? await readTaggedTmuxSessions() : null;
-    const found = wt && Array.isArray(tmux) ? worktreeShellSessions(tmux, prefix, wt.path) : null;
+    const tmux = (wt ? !wt.bare && (options.kill || (wt.exists && id !== undefined)) : options.kill && !!target && path.isAbsolute(target))
+      ? await readTaggedTmuxSessions() : null;
+    // A removed worktree named by its path: its shells still carry the path as their tag
+    const found = Array.isArray(tmux) ? worktreeShellSessions(tmux, prefix, wt ? wt.path : target!) : null;
     if (options.kill && killBranch) {
       // Without --session: every shell session of the branch (closing the whole environment)
-      let killed = id !== undefined
-        ? await killTmuxSessionIfExists(shellSessionName(repo.name, repo.id, killBranch, id))
-        : (await killTmuxSessionsWithPrefix(prefix)).length > 0;
-      // and the worktree's shells named after an earlier branch
-      for (const s of found ?? []) {
-        if ((id === undefined || s.id === id) && !s.session.startsWith(prefix) && await killTmuxSessionIfExists(s.session)) killed = true;
+      let killed = false;
+      if (found) {
+        // The worktree's own, whatever branch they are named after; never by name alone, because a
+        // shell named after this branch may be another worktree's that had it checked out before
+        for (const s of found) {
+          if ((id === undefined || s.id === id) && await killTmuxSessionIfExists(s.session)) killed = true;
+        }
+      } else {
+        killed = id !== undefined
+          ? await killTmuxSessionIfExists(shellSessionName(repo.name, repo.id, killBranch, id))
+          : (await killTmuxSessionsWithPrefix(prefix)).length > 0;
       }
       if (this.jsonMode) this.outputJSON({ killed } satisfies ShellKillJson);
       return;
@@ -220,7 +228,9 @@ export class WorktreeCommand extends BaseCommand {
     }
     if (!wt.exists) throw new AgentError('no-worktree', `The worktree directory of ${wt.branch || wt.name} is missing: ${wt.path}. Run \`kunj worktree prune\` to clear the stale record.`);
 
-    const name = id === undefined ? undefined : pickSession(found ?? [], id, shellSessionName(repo.name, repo.id, wt.branch || wt.name, id));
+    const name = id === undefined ? undefined : pickSession(found ?? [], id, freeSessionName(
+      shellSessionName(repo.name, repo.id, worktreeLabel(wt), id), Array.isArray(tmux) ? tmux : [], wt.path,
+      shellSessionName(repo.name, repo.id, worktreeSessionKey(worktreeLabel(wt), wt.path), id)));
 
     const shell = loginShell();
     // Without TMUX, tmux refuses to nest when run from a pane (or an app started in one)

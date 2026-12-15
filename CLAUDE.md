@@ -210,6 +210,11 @@ removed. Consumers: the VS Code extension, the macOS app and the workspace app. 
 always prints the object shape. `kunj events --json` is the NDJSON change stream, `kunj ct file read|write` the
 container file access.
 
+**Worktree identity:** a worktree is its path, never its branch (the branch changes with a checkout and is gone
+during a rebase). Find its sessions by the `@kunj_worktree` tag (`worktreeAgentSessions()`), its saved conversations
+by `cwd` (`savedAgents(…, scope)`), and take a new session name only through `freeSessionName()`; the workspace app's
+id, layout key and kunj arguments use the path too (`worktreeId()`, `Environment.target`).
+
 **Worktree agents:** `kunj agent` (src/commands/agent.ts, src/lib/agent-session.ts) runs `agent.command`
 (default `claude`) in a host tmux session for a worktree. The `KUNJ_*` variables go in argv
 (`new-session -e`, tmux 3.2+), because tmux builds a new session's environment from its server, and

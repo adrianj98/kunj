@@ -77,6 +77,7 @@ public func actionPlan(_ action: EnvAction, env: Environment, worktreeOfSameBran
             return .disabled(reason: "Create PRs from a worktree of this branch")
         }
         guard host.exists else { return missing }
+        if host.detached { return .disabled(reason: "Check out a branch first: the worktree is on a detached HEAD") }
         return terminal(["pr"], cwd: path)
     case .prune:
         return terminal(["ct", "prune"])
@@ -84,6 +85,7 @@ public func actionPlan(_ action: EnvAction, env: Environment, worktreeOfSameBran
         if isContainer { return env.containerName.map(ActionPlan.local) ?? containerOnly }
         return env.path.map(ActionPlan.local) ?? worktreeOnly
     case .copyBranch:
+        if env.detached { return .disabled(reason: "The worktree is on a detached HEAD") }
         return .local(branch)
     case .revealInFinder:
         guard !isContainer, let path = env.path else {

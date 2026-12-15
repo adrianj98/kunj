@@ -36,6 +36,8 @@ public struct SidebarGroup: Equatable, Sendable {
     public var collapsed: Bool = false
     /// The open sessions it has (the header's count), collapsed or not.
     public var openCount: Int = 0
+    /// The one group of an ungrouped sidebar: no header, its rows name their repository.
+    public var flat: Bool = false
 }
 
 /// The sidebar's rows: only open sessions (`isOpen`: tabs in the app or saved ones, the selection),

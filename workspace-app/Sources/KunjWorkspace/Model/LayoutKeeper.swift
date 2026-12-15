@@ -93,20 +93,6 @@ final class LayoutKeeper {
         !(layouts.layout(repo: env.repo.dirName, fallback: env.repo.name).branches[key(env)]?.tabs.isEmpty ?? true)
     }
 
-    /// A worktree checked out another branch: what was kept for the old branch's environment (its
-    /// restored state, saved tabs and `lastActivity`) is now the new one's, unless that has its own.
-    func moved(_ move: WorktreeMove) {
-        if restored.remove(move.from.id) != nil { restored.insert(move.to.id) }
-        let repo = move.to.repo
-        let layout = layouts.layout(repo: repo.dirName, fallback: repo.name)
-        guard let entry = layout.branches[key(move.from)], layout.branches[key(move.to)] == nil else { return }
-        layouts.update(repo: repo.dirName, fallback: repo.name, key: key(move.to)) { $0 = entry }
-        layouts.update(repo: repo.dirName, fallback: repo.name, key: key(move.from)) {
-            $0.tabs = []
-            $0.active = nil
-        }
-    }
-
     /// The environment's session was closed: no tabs are saved for it any more.
     func closed(_ envId: String) {
         guard let env = environment(envId) else { return }
@@ -120,11 +106,37 @@ final class LayoutKeeper {
 
     /// A listing: environments whose state changed since the last one are active now.
     func listed(_ repos: [RepoEnvironments]) {
+        let envs = repos.flatMap(\.environments)
+        for env in envs { adoptBranchEntry(env) }
         let changed = tracker.changed(repos)
-        guard !changed.isEmpty else { return }
         let now = Date()
         for id in changed { bump(id, now: now) }
-        onActivity()
+        for env in envs { startLastUsed(env) }
+        if !changed.isEmpty { onActivity() }
+    }
+
+    /// Worktrees whose entry was looked for under their branch (once each: later, the branch a
+    /// worktree checks out may have an old entry that is not its own).
+    private var adopted: Set<String> = []
+
+    /// A worktree's entry saved by a build that kept them by branch becomes its own.
+    private func adoptBranchEntry(_ env: Environment) {
+        guard env.kind == .worktree, adopted.insert(env.id).inserted, !env.detached else { return }
+        layouts.adopt(repo: env.repo.dirName, fallback: env.repo.name,
+                      from: layoutKey(kind: env.kind, branch: env.branch), to: key(env))
+    }
+
+    /// An environment nobody typed in yet counts as used when it was first seen active (a new
+    /// session is recent). Set once: what its agent does afterwards must not move its row.
+    private func startLastUsed(_ env: Environment) {
+        guard let entry = layouts.layout(repo: env.repo.dirName, fallback: env.repo.name).branches[key(env)],
+              entry.lastUsed == nil, let active = entry.lastActivity else { return }
+        layouts.update(repo: env.repo.dirName, fallback: env.repo.name, key: key(env)) { $0.lastUsed = active }
+    }
+
+    /// When the user last typed in one of the environment's tabs.
+    func lastUsed(_ env: Environment) -> Date? {
+        layouts.layout(repo: env.repo.dirName, fallback: env.repo.name).branches[key(env)]?.lastUsed
     }
 
     /// A tab of `envId` got input (a key press, a paste).
@@ -133,6 +145,9 @@ final class LayoutKeeper {
         if let last = lastInputBump[envId], now.timeIntervalSince(last) < Self.inputBumpInterval { return }
         lastInputBump[envId] = now
         bump(envId, now: now)
+        if let env = environment(envId) {
+            layouts.update(repo: env.repo.dirName, fallback: env.repo.name, key: key(env)) { $0.lastUsed = now }
+        }
         onActivity()
     }
 
@@ -147,6 +162,6 @@ final class LayoutKeeper {
     }
 
     private func key(_ env: Environment) -> String {
-        layoutKey(kind: env.kind, branch: env.branch)
+        layoutKey(env)
     }
 }

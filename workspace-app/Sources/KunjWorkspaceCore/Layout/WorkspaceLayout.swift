@@ -25,18 +25,23 @@ public struct BranchLayout: Codable, Equatable, Sendable {
     public var tabs: [SavedTab]
     public var active: Int?
     public var lastActivity: Date?
+    /// When the user last typed in one of its tabs (the sidebar's "Last Used" order); unlike
+    /// `lastActivity`, an agent at work does not change it.
+    public var lastUsed: Date?
     /// The session was suspended (Suspend Session, or Close All Sessions on quit): its shell and
     /// agent tabs come back without a process until Resume Session.
     public var suspended: Bool
 
-    public init(tabs: [SavedTab] = [], active: Int? = nil, lastActivity: Date? = nil, suspended: Bool = false) {
+    public init(tabs: [SavedTab] = [], active: Int? = nil, lastActivity: Date? = nil, suspended: Bool = false,
+                lastUsed: Date? = nil) {
         self.tabs = tabs
         self.active = active
         self.lastActivity = lastActivity
         self.suspended = suspended
+        self.lastUsed = lastUsed
     }
 
-    enum CodingKeys: String, CodingKey { case tabs, active, lastActivity, suspended }
+    enum CodingKeys: String, CodingKey { case tabs, active, lastActivity, lastUsed, suspended }
 
     /// Tabs this build cannot read (a kind from a newer app) are skipped, not the whole entry.
     public init(from decoder: Decoder) throws {
@@ -44,6 +49,7 @@ public struct BranchLayout: Codable, Equatable, Sendable {
         tabs = (try c.decodeIfPresent([Lenient<SavedTab>].self, forKey: .tabs) ?? []).compactMap(\.value)
         active = try? c.decodeIfPresent(Int.self, forKey: .active)
         lastActivity = try? c.decodeIfPresent(Date.self, forKey: .lastActivity)
+        lastUsed = try? c.decodeIfPresent(Date.self, forKey: .lastUsed)
         suspended = (try? c.decodeIfPresent(Bool.self, forKey: .suspended)) ?? false
     }
 
@@ -52,13 +58,13 @@ public struct BranchLayout: Codable, Equatable, Sendable {
         try c.encode(tabs, forKey: .tabs)
         try c.encodeIfPresent(active, forKey: .active)
         try c.encodeIfPresent(lastActivity, forKey: .lastActivity)
+        try c.encodeIfPresent(lastUsed, forKey: .lastUsed)
         if suspended { try c.encode(true, forKey: .suspended) }
     }
 }
 
-/// `~/.kunj/<repo>/workspace.json`: one object keyed by `layoutKey(kind:branch:)`. A worktree and
-/// a container on one branch are two environments, hence the kind in the key; the file is per
-/// repository, so a `/` in a branch needs no escaping.
+/// `~/.kunj/<repo>/workspace.json`: one object keyed by `layoutKey(_:)`: a worktree by its
+/// path (a checkout keeps its tabs), a container by its branch.
 public struct WorkspaceLayout: Codable, Equatable, Sendable {
     public var branches: [String: BranchLayout]
 
@@ -83,7 +89,13 @@ private struct Lenient<T: Decodable>: Decodable {
     init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }
 
-/// `"<kind>:<branch>"`, e.g. `worktree:feature/x`.
+/// An environment's key: `worktree:/path/to/it`, `container:feature/x`.
+public func layoutKey(_ env: Environment) -> String {
+    "\(env.kind.rawValue):\(env.target)"
+}
+
+/// `"<kind>:<branch>"`, e.g. `container:feature/x`; for a worktree, the key of builds before its path
+/// was (`LayoutStore.adopt`).
 public func layoutKey(kind: EnvironmentKind, branch: String) -> String {
     "\(kind.rawValue):\(branch)"
 }
@@ -245,10 +257,25 @@ public final class LayoutStore: @unchecked Sendable {
         change(&entry)
         layout.branches[key] = entry
         cache[repo] = layout
+        scheduleSave(repo)
+        lock.unlock()
+    }
+
+    /// Moves the entry `old` of `repo` to `key`, unless `key` has one.
+    public func adopt(repo: String, fallback: String? = nil, from old: String, to key: String) {
+        lock.lock(); defer { lock.unlock() }
+        var layout = cached(repo, fallback: fallback)
+        guard layout.branches[key] == nil, let entry = layout.branches.removeValue(forKey: old) else { return }
+        layout.branches[key] = entry
+        cache[repo] = layout
+        scheduleSave(repo)
+    }
+
+    /// With the lock held.
+    private func scheduleSave(_ repo: String) {
         pending[repo]?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.save(repo: repo) }
         pending[repo] = item
-        lock.unlock()
         queue.asyncAfter(deadline: .now() + .milliseconds(debounceMs), execute: item)
     }
 

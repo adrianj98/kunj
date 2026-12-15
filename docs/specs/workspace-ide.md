@@ -72,7 +72,13 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   picking one that is not active pins it to the list (`pinned`, the `shownRepos` default) until it
   is picked again; an active one is always listed. A click on a
   repository's header collapses it to the header (▸, the count is its open sessions) or opens it
-  (▾); collapsed roots are saved in the `collapsedRepos` default, and a search ignores them. A row's right-click menu (`ActionRunner.rowMenu`) has the menu bar app's
+  (▾); collapsed roots are saved in the `collapsedRepos` default, and a search ignores them.
+  The same menu, and View > Group Sessions By / Sort Sessions By, organize the list
+  (`organizedSidebarGroups()`, defaults `sidebarGrouping` and `sidebarSort`): grouped by repository or
+  one list without headers (a row then names its repository, `sidebarPlace()`, and one `N more…` covers
+  every repository), sorted by name or by last use. Last use is `BranchLayout.lastUsed`, when the user
+  last typed in one of its tabs: unlike `lastActivity` an agent at work does not change it, so rows do
+  not move on their own. Repositories are ordered the same way, and in that order rows show that time. A row's right-click menu (`ActionRunner.rowMenu`) has the menu bar app's
   row actions, opening into the panel: Open, New Shell, New Agent, New Antigravity Agent (worktrees
   only; `kunj agent --agent antigravity`, also Environment > Antigravity Agent ⌘⌥A, tab titled
   `antigravity`), Open in VS Code (and in a new

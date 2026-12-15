@@ -114,6 +114,10 @@ A branch with a container on two backends shows one row (ids are repo, kind, bra
 * The sidebar hides repositories with no open session (`sidebarGroups(…, hideEmpty:)`); View > Show Repositories
   Without Sessions (`showEmptyRepos` default, off) lists them all. Search ignores it. A click on a repository header
   collapses or opens it (`sidebarGroups(…, collapsed:)`, saved in `collapsedRepos`).
+* The list menu beside the search and the View menu group sessions by repository or not at all and sort them by name
+  or last use (`organizedSidebarGroups()` in Core; defaults `sidebarGrouping`, `sidebarSort`). Last use is
+  `BranchLayout.lastUsed` (typing only). Ungrouped rows name their repository (`sidebarPlace()`).
+* A worktree's id is its path (`worktreeId()`), so a checkout or a rebase keeps its row, tabs and agent.
 * Multi-select: ⌘-click marks a row, ⇧-click a range, a plain click clears (`RowSelection` in Core). Right-click on
   one of two or more marked rows shows `ActionRunner.bulkMenu` (counts from `BulkTargets`): Suspend / Resume / Close
   Sessions, Start / Stop Containers, Copy Branch Names, Delete… (one confirmation, `--json` removes in turn).

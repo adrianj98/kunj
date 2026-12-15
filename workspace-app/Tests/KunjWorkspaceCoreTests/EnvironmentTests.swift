@@ -184,9 +184,9 @@ private func responses(_ files: [String: String]) throws -> URL {
         let ct: ContainerListJson = try fixture("ct_list.json")
         let r = mergeEnvironments(repo: alertd, worktrees: wt, containers: .success(ct))
         #expect(r.backend == .docker)
-        // the bare entry and the detached worktree are skipped
-        #expect(r.environments.count == 4)
-        #expect(r.environments.map(\.branch) == ["chore/bun-upgrade", "fix/alert-dedupe", "main", "feat/llm-insights"])
+        // the bare entry is skipped; the detached worktree keeps a row
+        #expect(r.environments.count == 5)
+        #expect(r.environments.map(\.branch) == ["bisect", "chore/bun-upgrade", "fix/alert-dedupe", "main", "feat/llm-insights"])
         let c = try #require(r.environments.last)
         #expect(c.id == "alertd-core|container|feat/llm-insights")
         #expect(c.kind == .container)
@@ -199,8 +199,8 @@ private func responses(_ files: [String: String]) throws -> URL {
         #expect(c.dirty == true)
         #expect(c.services.count == 2)
         #expect(c.createdAt == ISO8601DateFormatter().date(from: "2026-10-23T21:12:40Z"))
-        let fix = r.environments[1]
-        #expect(fix.id == "alertd-core|worktree|fix/alert-dedupe")
+        let fix = r.environments[2]
+        #expect(fix.id == "alertd-core|worktree|/Users/demo/projects/alertd-core.git/kunj/worktrees/fix-alert-dedupe")
         #expect(fix.state == .ok)
         #expect(fix.agent == .running)
         #expect(fix.agentSession == "kunj-alertd-core-fix-alert-dedupe-3c91d2")
@@ -215,7 +215,7 @@ private func responses(_ files: [String: String]) throws -> URL {
         ct.containers = ct.containers.map { var c = $0; c.branch = "main"; return c }
         let r = mergeEnvironments(repo: alertd, worktrees: wt, containers: .success(ct))
         let ids = r.environments.filter { $0.branch == "main" }.map(\.id)
-        #expect(ids == ["alertd-core|worktree|main", "alertd-core|container|main"])
+        #expect(ids.count == 2 && Set(ids).count == 2 && ids[1] == "alertd-core|container|main")
     }
 
     @Test func stoppedContainer() throws {
@@ -288,8 +288,42 @@ private func responses(_ files: [String: String]) throws -> URL {
         let err = KunjCLIError(code: .commandFailed, message: "Docker is not available", kunjCode: "error")
         let r = mergeEnvironments(repo: alertd, worktrees: wt, containers: .failure(err))
         #expect(r.backend == .unavailable("Docker is not available"))
-        #expect(r.environments.count == 3)
+        #expect(r.environments.count == 4)
         #expect(r.environments.allSatisfy { $0.kind == .worktree })
+    }
+
+    /// The path is the worktree: a checkout, and a detached HEAD in between (a rebase), keep its id,
+    /// so its row, tabs and agent stay
+    @Test func aWorktreeKeepsItsIdWhateverIsCheckedOut() throws {
+        var wt: WorktreeListJson = try fixture("worktree_list.json")
+        let i = try #require(wt.worktrees.firstIndex { $0.branch == "fix/alert-dedupe" })
+        func env(_ list: WorktreeListJson) throws -> Environment {
+            let path = list.worktrees[i].path
+            return try #require(mergeEnvironments(repo: alertd, worktrees: list, containers: .failure(KunjCLIError(code: .commandFailed, message: "")))
+                .environments.first { $0.path == path })
+        }
+        let before = try env(wt)
+        wt.worktrees[i].branch = nil
+        wt.worktrees[i].detached = true
+        wt.worktrees[i].name = "detached@abc1234"
+        let rebasing = try env(wt)
+        #expect(rebasing.id == before.id && rebasing.detached && rebasing.branch == "detached@abc1234")
+        #expect(rebasing.agent == .running)
+        if case .disabled = actionPlan(.createPR, env: rebasing, worktreeOfSameBranch: nil) {} else { Issue.record("a PR needs a branch") }
+        wt.worktrees[i].branch = "feat/other"
+        wt.worktrees[i].detached = false
+        let after = try env(wt)
+        #expect(after.id == before.id && after.branch == "feat/other" && !after.detached)
+        #expect(after.target == before.path)
+    }
+
+    @Test func findsAnEnvironmentByItsIdOrByItsBranch() throws {
+        let r = mergeEnvironments(repo: alertd, worktrees: try fixture("worktree_list.json"), containers: .success(try fixture("ct_list.json")))
+        for env in r.environments {
+            #expect(findEnvironment(id: env.id, in: [r]) == env)
+            #expect(findEnvironment(id: env.branchId, in: [r]) == env)
+        }
+        #expect(findEnvironment(id: "alertd-core|worktree|nope", in: [r]) == nil)
     }
 
     @Test func slashId() {
@@ -303,9 +337,9 @@ private func responses(_ files: [String: String]) throws -> URL {
         let r = mergeEnvironments(repo: alertd, worktrees: wt, containers: .success(ct))
         let c = try #require(r.environments.last)
         #expect(c.metaLine == ["alertd-core / feat/llm-insights", "container", "↑3", ":3000"])
-        let fix = r.environments[1]
+        let fix = r.environments[2]
         #expect(fix.metaLine == ["alertd-core / fix/alert-dedupe", "worktree", "↑1 from origin/fix/alert-dedupe"])
-        let main = r.environments[2]
+        let main = r.environments[3]
         #expect(main.metaLine == ["alertd-core / main", "worktree"])
         var e = worktree(branch: "feat/x", ahead: 3, behind: 1, upstream: "origin/main",
                          pr: pr(412, state: "open", checks: "success"))
@@ -339,8 +373,8 @@ private func responses(_ files: [String: String]) throws -> URL {
         #expect(list[0].repo == RepoRef(name: "alertd-core", root: rootA.path, bare: true, dirName: "alertd"))
         #expect(list[1].repo.dirName == "kunj")
         #expect(RepoRef(name: "core.git", root: "/r/core.git", bare: true).dirName == "core")
-        #expect(list[0].environments.count == 4)
-        #expect(list[1].environments.first?.id == "kunj|worktree|chore/bun-upgrade")
+        #expect(list[0].environments.count == 5)
+        #expect(list[1].environments.map(\.branchId).contains("kunj|worktree|chore/bun-upgrade"))
         // every call runs in the repository's root and names nothing else
         let calls = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
         #expect(calls.count == 5)
@@ -363,7 +397,7 @@ private func responses(_ files: [String: String]) throws -> URL {
         let r = try #require(list.first)
         guard case .unavailable(let message) = r.backend else { Issue.record("backend \(r.backend)"); return }
         #expect(message.hasPrefix("Docker is not available"))
-        #expect(r.environments.count == 3)
+        #expect(r.environments.count == 4)
     }
 
     @Test func listEnvironmentsDropsARepoWhoseWorktreeListFails() async throws {

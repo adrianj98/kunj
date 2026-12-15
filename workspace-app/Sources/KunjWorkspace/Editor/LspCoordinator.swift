@@ -155,7 +155,7 @@ final class LspCoordinator {
 
     private func start(_ key: LspKey, env: Environment) {
         guard let root = env.path else { return }
-        let spec = cli.spawnSpec(["lsp", "run", key.language, "--branch", env.branch], cwd: env.repo.root)
+        let spec = cli.spawnSpec(["lsp", "run", key.language, "--branch", env.target], cwd: env.repo.root)
         let c = LspConnection(key: key, root: root, spec: spec)
         branches[key] = env.branch
         roots[key] = (root as NSString).standardizingPath

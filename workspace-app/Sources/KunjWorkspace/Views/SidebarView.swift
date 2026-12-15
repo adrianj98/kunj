@@ -39,7 +39,20 @@ final class SidebarView: NSView {
         didSet { UserDefaults.standard.set(pinned.sorted(), forKey: Self.pinnedKey) }
     }
     static let pinnedKey = "shownRepos"
-    /// Beside the search: which repositories the list shows (active ones, all, or picked ones).
+    /// Sessions under their repository or in one list; remembered.
+    var grouping = UserDefaults.standard.string(forKey: SidebarView.groupingKey).flatMap(SidebarGrouping.init) ?? .repository {
+        didSet { UserDefaults.standard.set(grouping.rawValue, forKey: Self.groupingKey); reload() }
+    }
+    static let groupingKey = "sidebarGrouping"
+    /// By name or the last used first; remembered.
+    var sort = UserDefaults.standard.string(forKey: SidebarView.sortKey).flatMap(SidebarSort.init) ?? .name {
+        didSet { UserDefaults.standard.set(sort.rawValue, forKey: Self.sortKey); reload() }
+    }
+    static let sortKey = "sidebarSort"
+    /// When the user last typed in the environment (the Last Used order; its rows show this time).
+    var lastUsed: (Environment) -> Date? = { _ in nil }
+    /// Beside the search: how the list is grouped and sorted, and which repositories it shows
+    /// (active ones, all, or picked ones).
     private let reposButton = NSPopUpButton(frame: .zero, pullsDown: true)
     /// The summed CPU and memory of each worktree's kunj sessions, by standardized path.
     var usage: [String: SessionUsage] = [:] { didSet { list.rows.forEach { $0.usage = usageOf($0.environment) } } }
@@ -196,8 +209,8 @@ final class SidebarView: NSView {
         (reposButton.cell as? NSPopUpButtonCell)?.arrowPosition = .noArrow
         reposButton.menu = NSMenu()
         reposButton.menu?.delegate = self
-        reposButton.setAccessibilityLabel("Repositories shown")
-        reposButton.toolTip = "Repositories shown"
+        reposButton.setAccessibilityLabel("Group, sort and filter sessions")
+        reposButton.toolTip = "Group, sort and filter sessions"
         reposButton.translatesAutoresizingMaskIntoConstraints = false
         for v in [search, reposButton, overviewRow, scroll, footerLine, newSession, agents, version] as [NSView] { addSubview(v) }
         addLayoutGuide(column)
@@ -259,6 +272,8 @@ final class SidebarView: NSView {
             if self.collapsed.contains(root) { self.collapsed.remove(root) } else { self.collapsed.insert(root) }
             self.reload()
         }
+        // the button shows the menu's first item: without one it is blank until the menu is opened
+        if let menu = reposButton.menu { menuNeedsUpdate(menu) }
         apply()
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -275,12 +290,18 @@ final class SidebarView: NSView {
         newSession.theme = theme
         footerLine.color = theme.color(\.border)
         agents.textColor = theme.color(\.faint)
+        reposButton.contentTintColor = theme.color(\.muted)
         version.textColor = theme.color(\.faint)
     }
 
     /// Refreshes the relative times (a timer calls it every 30 s).
     func refreshTimes() {
-        for r in list.rows { r.time = timeText(r.environment.id) }
+        for r in list.rows { r.time = timeText(r.environment) }
+    }
+
+    /// A session was used or changed: its time, and in the Last Used order maybe its place.
+    func activityChanged() {
+        if sort == .lastUsed, visibleIds != list.rows.map(\.environment.id) { reload() } else { refreshTimes() }
     }
 
     /// The ids of the rows the search leaves, in order (⌘1–9).
@@ -289,9 +310,10 @@ final class SidebarView: NSView {
     private func groups() -> [SidebarGroup] {
         // a suspended session is not open: it waits under `N more…`, and a repository with nothing
         // else open is not active
-        sidebarGroups(repos, query: query,
-                      isOpen: { [selectedId, isOpen, isSuspended] in $0.id == selectedId || (isOpen($0) && !isSuspended($0)) },
-                      expanded: expanded, hideEmpty: hideEmptyRepos, collapsed: collapsed, pinned: pinned)
+        organizedSidebarGroups(repos, query: query,
+                               isOpen: { [selectedId, isOpen, isSuspended] in $0.id == selectedId || (isOpen($0) && !isSuspended($0)) },
+                               expanded: expanded, hideEmpty: hideEmptyRepos, collapsed: collapsed, pinned: pinned,
+                               grouping: grouping, sort: sort, lastUsed: lastUsed)
     }
 
     /// Lists again (a tab opened or closed changes which sessions are open).
@@ -325,7 +347,9 @@ final class SidebarView: NSView {
         return rowMenu(env)
     }
 
-    private func timeText(_ id: String) -> String { lastActivity(id).map { relativeTime($0) } ?? "" }
+    private func timeText(_ env: Environment) -> String {
+        (sort == .lastUsed ? lastUsed(env) : lastActivity(env.id)).map { relativeTime($0) } ?? ""
+    }
 
     private func usageOf(_ e: Environment) -> SessionUsage? {
         guard let path = e.path.map({ ($0 as NSString).standardizingPath }) else { return nil }
@@ -391,7 +415,7 @@ private final class SidebarListView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
-    func set(groups model: [SidebarGroup], selectedId: String?, time: (String) -> String) {
+    func set(groups model: [SidebarGroup], selectedId: String?, time: (Environment) -> String) {
         self.model = model
         // rows are kept by environment id and only updated (a store change touches a field or two);
         // only environments that appeared or went away add or remove a row
@@ -400,11 +424,13 @@ private final class SidebarListView: NSView {
             g.environments.map { e in
                 if let r = previous.removeValue(forKey: e.id) {
                     r.environment = e
-                    r.time = time(e.id)
+                    r.time = time(e)
+                    r.showsRepo = g.flat
                     r.selected = e.id == selectedId
                     return r
                 }
-                let r = SidebarRowView(environment: e, time: time(e.id), selected: e.id == selectedId, theme: theme)
+                let r = SidebarRowView(environment: e, time: time(e), selected: e.id == selectedId, theme: theme)
+                r.showsRepo = g.flat
                 r.onSelect = { [weak self] id in self?.onSelect(id) }
                 r.onClick = { [weak self] id, kind in self?.onClick(id, kind) }
                 r.rowMenu = { [weak self] env in self?.rowMenu(env) }
@@ -446,9 +472,11 @@ private final class SidebarListView: NSView {
         let width = max(0, (columnWidth ?? bounds.width) - Self.side * 2)
         for (gi, g) in model.enumerated() {
             if gi > 0 { y += Self.groupGap }
-            groups.append(Group(root: g.repo.root, name: g.repo.name,
-                                count: g.collapsed ? g.openCount : g.environments.count, collapsed: g.collapsed, y: y))
-            y += Self.headerHeight
+            if !g.flat {
+                groups.append(Group(root: g.repo.root, name: g.repo.name,
+                                    count: g.collapsed ? g.openCount : g.environments.count, collapsed: g.collapsed, y: y))
+                y += Self.headerHeight
+            }
             for _ in g.environments {
                 y += Self.rowGap
                 let height = rowHeights[rows[i].environment.id] ?? SidebarRowView.height
@@ -610,18 +638,39 @@ private final class OverviewNavRow: NSView {
     }
 }
 
-// MARK: the repositories menu
+// MARK: the list menu
 
 extension SidebarView: NSMenuDelegate {
-    /// Built each time it opens: Active / All repositories, then every repository, ticked when it is
+    /// Built each time it opens: Group by, Sort by and, when grouped (one list has no repository to
+    /// leave out), the repositories shown: Active / All repositories, then every repository, ticked when it is
     /// listed. An active one (an open session or a running agent) is always listed; picking another
     /// pins it to the list, picking it again unpins it.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         // a pull-down shows its first item as the button's face
         let face = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-        face.image = NSImage(systemSymbolName: "line.3.horizontal.decrease.circle", accessibilityDescription: "Repositories shown")
+        face.image = NSImage(systemSymbolName: "line.3.horizontal.decrease.circle", accessibilityDescription: "Group, sort and filter sessions")
         menu.addItem(face)
+        func section(_ title: String, _ choices: [(title: String, value: String, on: Bool)], _ action: Selector) {
+            let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for choice in choices {
+                let item = NSMenuItem(title: choice.title, action: action, keyEquivalent: "")
+                item.target = self
+                item.representedObject = choice.value
+                item.state = choice.on ? .on : .off
+                item.indentationLevel = 1
+                menu.addItem(item)
+            }
+            menu.addItem(.separator())
+        }
+        section("Group by", SidebarGrouping.allCases.map { ($0.title, $0.rawValue, $0 == grouping) }, #selector(pickGrouping(_:)))
+        section("Sort by", SidebarSort.allCases.map { ($0.title, $0.rawValue, $0 == sort) }, #selector(pickSort(_:)))
+        guard grouping == .repository else {
+            menu.removeItem(at: menu.numberOfItems - 1) // the last separator
+            return
+        }
         let active = NSMenuItem(title: "Active repositories", action: #selector(showActive(_:)), keyEquivalent: "")
         active.state = hideEmptyRepos ? .on : .off
         let all = NSMenuItem(title: "All repositories", action: #selector(showAll(_:)), keyEquivalent: "")
@@ -644,6 +693,12 @@ extension SidebarView: NSMenuDelegate {
         }
     }
 
+    @objc private func pickGrouping(_ sender: NSMenuItem) {
+        (sender.representedObject as? String).flatMap(SidebarGrouping.init).map { grouping = $0 }
+    }
+    @objc private func pickSort(_ sender: NSMenuItem) {
+        (sender.representedObject as? String).flatMap(SidebarSort.init).map { sort = $0 }
+    }
     @objc private func showActive(_ sender: Any?) { onShowAllRepos(false) }
     @objc private func showAll(_ sender: Any?) { onShowAllRepos(true) }
 

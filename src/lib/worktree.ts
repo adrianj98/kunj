@@ -16,7 +16,7 @@ import { expandVariables, repoVariables } from './config-vars';
 import { DEFAULT_WORKTREE_BASE_DIR } from './worktree-defaults';
 import type { AgentSessionJson, AgentState } from './json-types';
 import type { UnlockSeam } from './secrets/host';
-import { agentRunning, agentSessionName, agentStateFile, combineAgentStates, pickSession, readAgentState, readTaggedTmuxSessions, worktreeAgentSessions, type TaggedTmuxSession } from './agent-session';
+import { agentRunning, agentSessionName, agentStateFile, combineAgentStates, freeSessionName, pickSession, worktreeSessionKey, readAgentState, readTaggedTmuxSessions, worktreeAgentSessions, type TaggedTmuxSession } from './agent-session';
 import { repoIdentity } from './repo-identity';
 import { UserError } from './errors';
 
@@ -83,7 +83,7 @@ export interface WorktreeInfo {
   pullRequest?: PullRequestInfo | null;
   sessions: WorktreeSession[];
   isCurrent: boolean;
-  // Host tmux session of `kunj agent`; set for existing, non-bare worktrees on a branch when status is included
+  // Host tmux session of `kunj agent`; set for existing, non-bare worktrees (detached ones too) when status is included
   agent?: AgentState;
 }
 
@@ -335,8 +335,10 @@ export async function listWorktreesDetailed(options: ListWorktreesOptions = {}):
       if (options.includeStatus !== false && exists && !wt.bare) {
         info.status = await getWorktreeStatus(wt.path);
       }
-      if (includeStatus && agentRepo && exists && !wt.bare && wt.branch) {
-        const base = agentSessionName(agentRepo.name, agentRepo.id, wt.branch);
+      if (includeStatus && agentRepo && exists && !wt.bare) {
+        // a detached worktree (a rebase, a checked out tag) keeps its agents: they are found by its path
+        const label = worktreeLabel(wt);
+        const base = agentSessionName(agentRepo.name, agentRepo.id, label);
         if (tmuxSessions === null) {
           info.agent = { running: agentRunning(null, base), session: base, state: null };
         } else {
@@ -345,7 +347,8 @@ export async function listWorktreesDetailed(options: ListWorktreesOptions = {}):
           // hooks' state file (agent-session.ts) only means something while its session runs.
           const kunjDir = path.join(getGlobalKunjDir(), agentRepo.name);
           const found = worktreeAgentSessions(tmuxSessions, base, wt.path);
-          const session = pickSession(found, null, base);
+          const session = pickSession(found, null, freeSessionName(base, tmuxSessions, wt.path,
+            agentSessionName(agentRepo.name, agentRepo.id, worktreeSessionKey(label, wt.path))));
           const sessions = found.map((s): AgentSessionJson => {
             const state = readAgentState(agentStateFile(kunjDir, s.session));
             return state ? { ...s, state } : s;
@@ -373,6 +376,12 @@ export async function listWorktreesDetailed(options: ListWorktreesOptions = {}):
 
 export async function listWorktrees(options: ListWorktreesOptions = {}): Promise<WorktreeInfo[]> {
   return (await listWorktreesDetailed(options)).worktrees;
+}
+
+// What a worktree is called: its branch, or `detached@<sha>` without one. For messages and readable
+// session names only; its identity is its path, because the branch changes with every checkout.
+export function worktreeLabel(wt: Pick<WorktreeInfo, 'branch' | 'name'>): string {
+  return wt.branch || wt.name;
 }
 
 // Resolve a user supplied target (path, branch name or worktree name) to a worktree

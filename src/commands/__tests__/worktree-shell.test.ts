@@ -159,6 +159,7 @@ test('a branch without a worktree, or with its directory missing, is an AgentErr
 });
 
 test('--kill kills the session quietly and reports it with --json', async () => {
+  tmux.mockResolvedValue([session]);
   await new WorktreeCommand().execute('shell', 'feature-a', { session: 'tab1', kill: true } as any);
   expect(kill).toHaveBeenCalledWith(session);
   expect(stdout.join('')).toBe('');
@@ -177,7 +178,35 @@ test('--kill ends the session of a branch whose worktree is gone', async () => {
   expect(kill).toHaveBeenCalledWith(shellSessionName('app', 'github.com/acme/app', 'removed-branch', 'tab1'));
 });
 
-test('--kill without --session kills every shell session of the branch', async () => {
+test('--kill without --session kills every shell session of the worktree, and no other worktree\'s', async () => {
+  const { readTaggedTmuxSessions } = jest.requireMock<any>('../../lib/agent-session');
+  const earlier = shellSessionName('app', 'github.com/acme/app', 'old-branch', 't2');
+  // named after this branch, started in /wt when that had it checked out
+  const others = shellSessionName('app', 'github.com/acme/app', 'feature-a', 't3');
+  const listed = [{ name: session, worktree: '' }, { name: earlier, worktree: '/wt/feature-a' }, { name: others, worktree: '/wt' }];
+  readTaggedTmuxSessions.mockResolvedValueOnce(listed);
+  await new WorktreeCommand().execute('shell', 'feature-a', { kill: true } as any);
+  expect(kill.mock.calls.map(c => c[0])).toEqual([session, earlier]);
+
+  // a removed worktree, named by its path
+  kill.mockClear();
+  readTaggedTmuxSessions.mockResolvedValueOnce([{ name: earlier, worktree: '/wt/removed' }, { name: others, worktree: '/wt' }]);
+  await new WorktreeCommand().execute('shell', '/wt/removed', { kill: true } as any);
+  expect(kill.mock.calls.map(c => c[0])).toEqual([earlier]);
+});
+
+test('a shell id another worktree uses under this branch\'s name gets a name of its own', async () => {
+  const { readTaggedTmuxSessions } = jest.requireMock<any>('../../lib/agent-session');
+  readTaggedTmuxSessions.mockResolvedValueOnce([{ name: session, worktree: '/wt' }]);
+  await new WorktreeCommand().execute('shell', 'feature-a', { session: 'tab1' } as any);
+  const argv: string[] = run.mock.calls[0][0];
+  const name = argv[argv.indexOf('-s') + 1];
+  expect(name).toMatch(/^kunjsh-app-feature-a.*-[0-9a-f]{6}-sh-tab1$/);
+  expect(name).not.toBe(session);
+});
+
+test('--kill without --session goes by the branch name when tmux cannot be listed', async () => {
+  tmux.mockResolvedValue('failed');
   const killAll = killTmuxSessionsWithPrefix as jest.Mock;
   killAll.mockClear();
   killAll.mockResolvedValueOnce([]);

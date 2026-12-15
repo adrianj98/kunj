@@ -40,6 +40,8 @@ page only says where each thing stands.
 
 | Work | Spec | Commits |
 | --- | --- | --- |
+| Worktrees are identified by path, not branch: a checkout, a branch swap or a rebase (detached HEAD) keeps the row, tabs, agents, shells and saved conversations; a worktree on a branch another one's agent is named after starts its own | [tmux-sessions.md](tmux-sessions.md) | this commit |
+| Workspace app sidebar: group by repository or not at all, sort by name or last used (list menu beside the search, View menu) | [workspace-ide.md](workspace-ide.md) | this commit |
 | `/blueprint` skill: Claude writes `.kunj/blueprint.json` from `init` plus README, CI, compose and Dockerfiles; secrets by name only, routed to `kunj secret` | [blueprints.md](blueprints.md#the-blueprint-skill) | (this commit) |
 | Workspace app: multi-select sidebar rows (⌘/⇧-click) and a bulk menu: suspend, resume, close, start/stop containers, delete (one confirmation, `--json` removes in turn) | [workspace-ide.md](workspace-ide.md) | (this commit) |
 | Your Claude Code config in branch containers (G5): CLAUDE.md, agents, commands, safe settings, enabled plugins, MCP servers without credentials or host paths, on every start | [claude-config.md](claude-config.md) | (this commit) |

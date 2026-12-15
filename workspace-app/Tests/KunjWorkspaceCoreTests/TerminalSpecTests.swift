@@ -20,10 +20,10 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
         exec.attachesByExec = true
         let a = try spec(testWorktree(), .agent, cli: exec, session: "a1")
         #expect(a.executable == "/bin/sh")
-        #expect(a.arguments == ["-c", execScriptRunner, "kunj-attach", "/usr/bin/env", "kunj", "agent", "feature/x", "--session", "a1", "--exec-script"])
+        #expect(a.arguments == ["-c", execScriptRunner, "kunj-attach", "/usr/bin/env", "kunj", "agent", "/w/feat", "--session", "a1", "--exec-script"])
         #expect(a.session == "a1")
         let sh = try spec(testWorktree(), .shell, cli: exec, session: "s1")
-        #expect(sh.arguments.suffix(7) == ["kunj", "worktree", "shell", "feature/x", "--session", "s1", "--exec-script"])
+        #expect(sh.arguments.suffix(7) == ["kunj", "worktree", "shell", "/w/feat", "--session", "s1", "--exec-script"])
         #expect(try spec(testContainer(), .agent, cli: exec, session: "a1").executable == "/usr/bin/env")
         #expect(supportsExecScript("1.0.0") && supportsExecScript("1.3.2") && !supportsExecScript("1.3.1"))
     }
@@ -43,7 +43,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
     @Test func worktreeAgent() throws {
         let s = try spec(testWorktree(), .agent)
         #expect(s.executable == "/usr/bin/env")
-        #expect(s.arguments == ["kunj", "agent", "feature/x"])
+        #expect(s.arguments == ["kunj", "agent", "/w/feat"])
         #expect(s.cwd == "/r/app")
         #expect(s.title == "agent")
         #expect(!s.closeOnExitZero)
@@ -52,7 +52,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
     @Test func kunjCommandPartsAreKept() throws {
         let node = KunjCLI(command: "node /src/kunj/dist/index.js", path: "/usr/bin")
         let s = try spec(testWorktree(), .agent, cli: node)
-        #expect(s.arguments == ["node", "/src/kunj/dist/index.js", "agent", "feature/x"])
+        #expect(s.arguments == ["node", "/src/kunj/dist/index.js", "agent", "/w/feat"])
     }
 
     @Test func containerShellAndAgent() throws {
@@ -71,7 +71,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
     @Test func shellSessionsGoThroughKunj() throws {
         let wt = try spec(testWorktree(), .shell, session: "a1b2c3d4")
         #expect(wt.executable == "/usr/bin/env")
-        #expect(wt.arguments == ["kunj", "worktree", "shell", "feature/x", "--session", "a1b2c3d4"])
+        #expect(wt.arguments == ["kunj", "worktree", "shell", "/w/feat", "--session", "a1b2c3d4"])
         #expect(wt.cwd == "/r/app")
         #expect(wt.title == "zsh")
         #expect(wt.session == "a1b2c3d4")
@@ -79,7 +79,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
         #expect(ct.arguments == ["kunj", "ct", "shell", "feature/x", "--session", "a1b2c3d4", "--remote", "local"])
         #expect(ct.title == "shell")
         #expect(sessionKillArguments(env: testWorktree(), kind: .shell, session: "a1b2c3d4")
-                == ["worktree", "shell", "feature/x", "--session", "a1b2c3d4", "--kill"])
+                == ["worktree", "shell", "/w/feat", "--session", "a1b2c3d4", "--kill"])
         #expect(sessionKillArguments(env: testContainer(), kind: .shell, session: "a1b2c3d4")
                 == ["ct", "shell", "feature/x", "--session", "a1b2c3d4", "--kill", "--remote", "local"])
         #expect(try spec(testWorktree(), .shell).session == nil)
@@ -90,7 +90,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
     /// An Antigravity tab is `kunj agent --agent antigravity`, titled after it; containers refuse it
     @Test func antigravityAgent() throws {
         let s = try spec(testWorktree(), .agent, session: "a1", agent: .antigravity)
-        #expect(s.arguments == ["kunj", "agent", "feature/x", "--session", "a1", "--agent", "antigravity"])
+        #expect(s.arguments == ["kunj", "agent", "/w/feat", "--session", "a1", "--agent", "antigravity"])
         #expect(s.title == "antigravity")
         #expect(s.agent == "antigravity")
         #expect(try spec(testWorktree(), .agent).agent == nil)
@@ -109,23 +109,23 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
         #expect(listedAgent(session: "1", in: env) == .antigravity)
         #expect(listedAgent(session: "2", in: env) == nil)
         #expect(listedAgent(session: "3", in: env) == nil)
-        #expect(try spec(testWorktree(), .agent, agent: .claude).arguments == ["kunj", "agent", "feature/x", "--agent", "claude"])
+        #expect(try spec(testWorktree(), .agent, agent: .claude).arguments == ["kunj", "agent", "/w/feat", "--agent", "claude"])
     }
 
     /// Each agent tab has its own session, so an environment can run many agents; an agent tab
     /// restored from before sessions (no id) attaches to the default one
     @Test func agentSessions() throws {
-        #expect(try spec(testWorktree(), .agent, session: "a1").arguments == ["kunj", "agent", "feature/x", "--session", "a1"])
+        #expect(try spec(testWorktree(), .agent, session: "a1").arguments == ["kunj", "agent", "/w/feat", "--session", "a1"])
         #expect(try spec(testWorktree(), .agent, session: "a1").session == "a1")
         #expect(try spec(testContainer(), .agent, session: "a1").arguments == ["kunj", "ct", "agent", "feature/x", "--session", "a1", "--remote", "local"])
-        #expect(try spec(testWorktree(), .agent).arguments == ["kunj", "agent", "feature/x"])
+        #expect(try spec(testWorktree(), .agent).arguments == ["kunj", "agent", "/w/feat"])
         #expect(sessionKillArguments(env: testWorktree(), kind: .agent, session: "a1")
-                == ["agent", "stop", "feature/x", "--session", "a1"])
+                == ["agent", "stop", "/w/feat", "--session", "a1"])
         #expect(sessionKillArguments(env: testContainer(), kind: .agent, session: "a1")
                 == ["ct", "agent", "feature/x", "--kill", "--session", "a1", "--remote", "local"])
         // closing the environment ends every shell and agent session of the branch
         #expect(closeEnvironmentArguments(env: testWorktree())
-                == [["worktree", "shell", "feature/x", "--kill"], ["agent", "stop", "feature/x", "--all"]])
+                == [["worktree", "shell", "/w/feat", "--kill"], ["agent", "stop", "/w/feat", "--all"]])
         #expect(closeEnvironmentArguments(env: testContainer())
                 == [["ct", "shell", "feature/x", "--kill", "--remote", "local"], ["ct", "agent", "feature/x", "--kill", "--remote", "local"]])
     }
@@ -221,7 +221,7 @@ private func spec(_ env: Environment, _ kind: TabKind, action: [String] = [], cw
     @Test func aRestoredWorktreeAgentAsksToResume() throws {
         let s = try terminalSpec(cli: cli, env: testWorktree(), kind: .agent, shell: "/bin/zsh", terminalEnv: baseEnv,
                                  session: "ab12cd34", resume: true)
-        #expect(s.arguments == ["kunj", "agent", "feature/x", "--session", "ab12cd34", "--resume"])
+        #expect(s.arguments == ["kunj", "agent", "/w/feat", "--session", "ab12cd34", "--resume"])
         let shell = try terminalSpec(cli: cli, env: testWorktree(), kind: .shell, shell: "/bin/zsh", terminalEnv: baseEnv,
                                      session: "ab12cd34", resume: true)
         #expect(!shell.arguments.contains("--resume"))

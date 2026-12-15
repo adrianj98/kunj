@@ -83,9 +83,9 @@ public enum TerminalSpecError: Error, Equatable, Sendable {
 /// `terminalEnv` cleaned by `ShellEnvironment.terminalEnvironment` with the CLI's login PATH.
 /// Shells and agents are refused on a missing worktree or a stopped container; actions are not
 /// (`ct start` is how a stopped container starts). A shell with a `session` id runs through kunj
-/// (`kunj worktree shell <branch> --session <id>`, `kunj ct shell <branch> --session <id>`), which
+/// (`kunj worktree shell <path> --session <id>`, `kunj ct shell <branch> --session <id>`), which
 /// keeps it in a tmux session when tmux is there, so it outlives the app. An `agent` name runs
-/// `kunj agent <branch> --agent <name>`, in worktrees only.
+/// `kunj agent <path> --agent <name>`, in worktrees only.
 public func terminalSpec(cli: KunjCLI, env: Environment, kind: TabKind, action: [String] = [], shell: String,
                          terminalEnv: [String: String], cwd: String? = nil, session: String? = nil,
                          agent: AgentChoice? = nil, resume: Bool = false) throws -> TerminalSpec {
@@ -117,7 +117,7 @@ public func terminalSpec(cli: KunjCLI, env: Environment, kind: TabKind, action: 
     case .worktree:
         guard env.exists, env.state != .missing else { throw TerminalSpecError.worktreeMissing }
         if kind == .agent {
-            var s = attach(["agent", env.branch] + (session.map { ["--session", $0] } ?? [])
+            var s = attach(["agent", env.target] + (session.map { ["--session", $0] } ?? [])
                          + (agent.map { ["--agent", $0.rawValue] } ?? []) + (resume ? ["--resume"] : []),
                          title: agent?.title ?? "agent")
             s.session = session
@@ -126,7 +126,7 @@ public func terminalSpec(cli: KunjCLI, env: Environment, kind: TabKind, action: 
         }
         guard let path = env.path else { throw TerminalSpecError.noWorktree }
         if let session {
-            var s = attach(["worktree", "shell", env.branch, "--session", session],
+            var s = attach(["worktree", "shell", env.target, "--session", session],
                          title: URL(fileURLWithPath: shell).lastPathComponent)
             s.session = session
             return s
@@ -148,18 +148,18 @@ public func terminalSpec(cli: KunjCLI, env: Environment, kind: TabKind, action: 
 /// app quit).
 public func sessionKillArguments(env: Environment, kind: TabKind, session: String) -> [String] {
     switch (env.kind, kind) {
-    case (.worktree, .agent): return ["agent", "stop", env.branch, "--session", session]
+    case (.worktree, .agent): return ["agent", "stop", env.target, "--session", session]
     case (.container, .agent): return ["ct", "agent", env.branch, "--kill", "--session", session] + env.remoteArguments
-    case (.worktree, _): return ["worktree", "shell", env.branch, "--session", session, "--kill"]
+    case (.worktree, _): return ["worktree", "shell", env.target, "--session", session, "--kill"]
     case (.container, _): return ["ct", "shell", env.branch, "--session", session, "--kill"] + env.remoteArguments
     }
 }
 
-/// Closing an environment ends every shell and agent session of its branch, the ones started
+/// Closing an environment ends every shell and agent session of its worktree or container, the ones started
 /// outside the app too.
 public func closeEnvironmentArguments(env: Environment) -> [[String]] {
     env.kind == .worktree
-        ? [["worktree", "shell", env.branch, "--kill"], ["agent", "stop", env.branch, "--all"]]
+        ? [["worktree", "shell", env.target, "--kill"], ["agent", "stop", env.target, "--all"]]
         : [["ct", "shell", env.branch, "--kill"] + env.remoteArguments,
            ["ct", "agent", env.branch, "--kill"] + env.remoteArguments]
 }

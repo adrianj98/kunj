@@ -9,8 +9,7 @@ import SwiftTerm
 final class TerminalTab: LocalProcessTerminalView {
     /// `"<envId>#<kind>#<n>"`
     let id: String
-    /// Changes when the worktree checks out another branch (`TabRegistry.move`).
-    var envId: String
+    let envId: String
     let kind: TabKind
     private(set) var spec: TerminalSpec?
     var title: String

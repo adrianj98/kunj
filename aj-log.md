@@ -2,6 +2,22 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-15 — Worktrees tracked by path; sidebar grouping and sorting
+
+Why: you asked to group and sort workspaces, and noticed that a worktree that changes branch disappears or comes
+back as another worktree without its agent.
+- Cause: the app's id for a worktree was its branch, with a patch that moved the tabs after a checkout. It missed a
+  detached HEAD (every rebase), branches swapped between worktrees and checkouts made while the app was closed. The
+  CLI named agent sessions after the branch, so a second worktree on that branch attached to the first one's agent.
+- CLI: sessions, shells and saved conversations belong to the worktree's path. A taken name gets a replacement,
+  detached worktrees keep their agents, and closing a worktree's shells no longer ends another worktree's.
+- App: ids, saved tabs and kunj arguments use the path; old `workspace.json` entries are taken over once. Detached
+  worktrees are listed. The move patch (`WorktreeMoves.swift`) is gone.
+- App: Group by (Repository, No Grouping) and Sort by (Name, Last Used) in the menu beside the search and in View.
+  Last used is when you last typed there, so a busy agent does not make rows jump; ⌘ shortcuts do not count.
+- By name, repositories are now alphabetical too (they were in the order kunj last saw them).
+- Fix: that menu's button had no icon until it was opened once.
+
 ## 2026-12-14 — Antigravity as a full agent (phases 1–4)
 
 Why: you wanted Antigravity to be a first-class agent like Claude, and to share your skills with it.

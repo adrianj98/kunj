@@ -11,8 +11,8 @@ import Testing
     }
 
     @Test func argumentsOnlyForAWorktree() {
-        #expect(savedAgentsArguments(testWorktree()) == ["agent", "saved", "feature/x"])
-        #expect(forgetSavedAgentsArguments(testWorktree()) == ["agent", "forget", "feature/x", "--all"])
+        #expect(savedAgentsArguments(testWorktree()) == ["agent", "saved", "/w/feat"])
+        #expect(forgetSavedAgentsArguments(testWorktree()) == ["agent", "forget", "/w/feat", "--all"])
         #expect(savedAgentsArguments(testContainer()) == nil)
         #expect(forgetSavedAgentsArguments(testContainer()) == nil)
     }

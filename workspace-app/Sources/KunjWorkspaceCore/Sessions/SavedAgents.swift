@@ -1,6 +1,6 @@
 import Foundation
 
-// Resume Agent…: `kunj agent saved <branch> --json` (AgentSavedJson in src/lib/json-types.ts) lists
+// Resume Agent…: `kunj agent saved <path> --json` (AgentSavedJson in src/lib/json-types.ts) lists
 // the conversations of a worktree's agent sessions that no longer run (a closed tab, an
 // ended session, a reboot); picking one opens an agent tab with `--session <id> --resume`.
 
@@ -40,16 +40,16 @@ public struct AgentForgetJson: Decodable, Equatable, Sendable {
     public var forgotten: [String]
 }
 
-/// `kunj agent saved <branch>` for a worktree; nil for a container (agents there do not save one yet).
+/// `kunj agent saved <path>` for a worktree; nil for a container (agents there do not save one yet).
 public func savedAgentsArguments(_ env: Environment) -> [String]? {
     guard env.kind == .worktree else { return nil }
-    return ["agent", "saved", env.branch]
+    return ["agent", "saved", env.target]
 }
 
-/// `kunj agent forget <branch> --all`: empties the list.
+/// `kunj agent forget <path> --all`: empties the list.
 public func forgetSavedAgentsArguments(_ env: Environment) -> [String]? {
     guard env.kind == .worktree else { return nil }
-    return ["agent", "forget", env.branch, "--all"]
+    return ["agent", "forget", env.target, "--all"]
 }
 
 /// The menu line: the first prompt (or "New conversation"), the agent when it is not Claude, and how
