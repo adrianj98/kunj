@@ -251,6 +251,7 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
         guard let env else {
             generation += 1
             pendingReload?.cancel()
+            finishRename(commit: false)
             setItems([], listed: nil)
             return
         }
@@ -261,6 +262,8 @@ final class FilesColumn: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate,
             return
         }
         stopPulse()
+        // a name still being typed belongs to the earlier environment
+        finishRename(commit: false)
         setItems([], listed: nil)
         message.stringValue = ""
         reload()

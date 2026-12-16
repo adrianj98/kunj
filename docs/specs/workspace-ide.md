@@ -178,7 +178,8 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   exit 3 source gone, 4 destination exists). Invariants: nothing is overwritten; a path that leaves
   the root is refused (the item's folder is resolved with `realpath` and must stay inside, the last
   component is not resolved so a symlink is renamed or deleted itself); `.git` at the root and
-  anything in it are refused (`checkedOperationPath`). These are not git operations, so the rule
+  anything in it are refused, by any spelling (`.GIT` on a case-insensitive disk) and through a link
+  to it (`checkedOperationPath`, and `location` on the resolved path before it creates a folder). These are not git operations, so the rule
   that the app runs git read-only stands. Menu: Open, Show Diff from `<base>` (enabled for a file in
   `changes`; `ChangesColumn.showDiff` sets the `vs base` scope and selects the file, the column is
   opened when closed; the title takes the base name the Changes column learned, else `Base Branch`),

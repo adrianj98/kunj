@@ -16,6 +16,9 @@ a diff from the default branch, and an animation on files being edited.
   the last 4 s. Why a burst limit: a checkout touches hundreds of files and is not editing.
 - `FileAccess.swift`: `realPath` is shared inside Core.
 - Tests: `FileOperationsTests`, `RecentEditsTests`. Docs: workspace-ide spec, specs README, okf, docs-site, CLAUDE.md.
+- After an adversarial review: `.git` is refused by any spelling (`.GIT` is `.git` on a Mac's disk) and through a
+  link to it, checked on the resolved path before any folder is made; a rename still being typed is dropped when
+  the selected environment changes, so it cannot rename a file in another worktree.
 - Not done: an open editor tab does not follow a renamed file; no undo. The menu, rename field, drag and pulse
   were not tried by hand in the running app, only built and covered by the Core tests.
 

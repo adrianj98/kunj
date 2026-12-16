@@ -101,6 +101,13 @@ private final class ExitRunner: CommandRunner, @unchecked Sendable {
         #expect(fm.fileExists(atPath: outside.appendingPathComponent("keep.txt").path))
         #expect(!fm.fileExists(atPath: outside.appendingPathComponent("new.txt").path))
         #expect(exists(dir, ".git/HEAD") && exists(dir, "a.ts"))
+        // `.GIT` is `.git` on a case-insensitive disk, and so is a link to it
+        try fm.createSymbolicLink(atPath: dir.appendingPathComponent("gitlink").path, withDestinationPath: ".git")
+        for sneaky in [".GIT/hooks/pre-commit", ".Git/config", "gitlink/hooks/pre-commit"] {
+            await #expect(throws: FileOperationError.self) { try await ops.perform(.createFile(sneaky), env: env) }
+        }
+        await #expect(throws: FileOperationError.self) { try await ops.perform(.delete(".GIT"), env: env) }
+        #expect(!exists(dir, ".git/hooks") && exists(dir, ".git/HEAD"))
         // the link itself is an entry of the worktree: deleting it leaves what it points at
         try await ops.perform(.delete("link"), env: env)
         #expect(!exists(dir, "link") && fm.fileExists(atPath: outside.appendingPathComponent("keep.txt").path))

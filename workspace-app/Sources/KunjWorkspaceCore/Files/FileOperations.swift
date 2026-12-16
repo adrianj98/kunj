@@ -142,8 +142,17 @@ public struct FileOperations: Sendable {
             throw FileOperationError.badPath(path)
         }
         let full = ([parent] + missing).joined(separator: "/")
+        let last = (path as NSString).lastPathComponent
+        // `.git` by any spelling: `.GIT` on a case-insensitive disk, or through a link to it
+        if let git = realPath(realRoot + "/.git")?.lowercased() {
+            let item = full + "/" + last
+            for candidate in [parent, item, realPath(item) ?? item] {
+                let c = candidate.lowercased()
+                if c == git || c.hasPrefix(git + "/") { throw FileOperationError.badPath(path) }
+            }
+        }
         if !missing.isEmpty { try FileManager.default.createDirectory(atPath: full, withIntermediateDirectories: true) }
-        return full + "/" + (path as NSString).lastPathComponent
+        return full + "/" + last
     }
 
     private func sameFile(_ a: String, _ b: String) -> Bool {
@@ -179,10 +188,12 @@ public struct FileOperations: Sendable {
     }
 }
 
-/// `checkedPath`, and never `.git` at the root or anything inside it.
+/// `checkedPath`, and never `.git` at the root or anything inside it (`location` also refuses what resolves there).
 func checkedOperationPath(_ path: String) throws -> String {
     guard let checked = try? checkedPath(path) else { throw FileOperationError.badPath(path) }
-    guard checked != ".git", !checked.hasPrefix(".git/") else { throw FileOperationError.badPath(checked) }
+    // any case: `.GIT` is `.git` on a Mac's disk
+    let first = checked.split(separator: "/").first.map { $0.lowercased() }
+    guard first != ".git" else { throw FileOperationError.badPath(checked) }
     return checked
 }
 
