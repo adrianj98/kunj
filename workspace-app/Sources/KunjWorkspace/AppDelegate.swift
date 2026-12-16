@@ -1289,6 +1289,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowController.changesColumn.onDefinition = column.registry.onDefinition
         // a double-click (or Return) on a file in the Files column
         windowController.filesColumn.onOpen = open
+        // Show Diff in its row menu: the Changes column (opened when closed) on that file, against the base
+        windowController.filesColumn.onShowDiff = { [weak self] env, path in
+            guard let self else { return }
+            if !self.windowController.changesVisible { self.setViewPreference(Self.showChangesKey, true) }
+            self.windowController.changesColumn.showDiff(env: env, path: path)
+        }
+        windowController.filesColumn.baseName = { [weak self] env in
+            self?.windowController.changesColumn.baseName(for: env)
+        }
         // a match in the Search panel: in its environment (the selected one, or another worktree or
         // container of the repository when the scope is wider), at its line
         windowController.filesColumn.searchPanel.onOpen = { [weak self, weak column] target, from in

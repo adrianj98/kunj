@@ -286,6 +286,21 @@ final class ChangesColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.debounce, execute: work)
     }
 
+    /// The Files column's Show Diff: `path` against the base branch (the first file when the
+    /// branch did not change it).
+    func showDiff(env: Environment, path: String) {
+        guard environment?.id == env.id else { return }
+        scopes[env.id] = .base
+        selectedPath = path
+        render()
+        reload()
+    }
+
+    /// The base branch as the scope popup names it (`origin/main`), once a summary has loaded.
+    func baseName(for env: Environment) -> String? {
+        baseTitles[env.id].map { $0.hasPrefix("vs ") ? String($0.dropFirst(3)) : $0 }
+    }
+
     private func choose(_ s: DiffScope) {
         guard let env = environment, s != scope else { return }
         scopes[env.id] = s

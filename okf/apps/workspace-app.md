@@ -107,6 +107,13 @@ A branch with a container on two backends shows one row (ids are repo, kind, bra
 * The Files tree is the disk, not git (`DirectoryLister`): every file and folder, ignored ones and nested
   repositories included, each folder listed when it is opened (one `kunj ct exec` per folder in a container);
   git only colours it (ignored entries and their contents faint, branch changes green/amber).
+* The Files column changes files too (`Core/Files/FileOperations`: `FileManager` in a worktree with deletes to the
+  Trash, one `sh` script through `kunj ct exec` in a container; never overwrites, never leaves the root, never
+  touches `.git`): a row menu (Open, Show Diff from the base branch in the Changes column, New File/Folder, Rename
+  in place, Duplicate, Move to Trash, Copy Path, Show in Finder), ⌘⌫ and F2, several selected rows, and drag and
+  drop (move, ⌥ copy, out to and in from Finder for worktrees). Not git operations.
+* A file being written pulses in the Files tree (`WorktreeWatcher.onFiles` → `Core/Files/RecentEdits`, 4 s after
+  the last file event; closed folders holding one pulse too; underlined instead with Reduce Motion).
 * The Files column has a Search mode (Find in Files ⌘⇧F, `SearchPanel`): `kunj search` in the selected
   worktree or container by default, all worktrees (and containers) from its scope menu; a match opens
   an editor tab at its line with the match selected (`EditorTab.reveal`, `revealLine` on the editor page, which turns kunj's character columns into UTF-16). Model in

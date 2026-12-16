@@ -13,6 +13,8 @@ import KunjWorkspaceCore
 final class WorktreeWatcher {
     /// A change that matters in the watched environment.
     var onChange: (Environment) -> Void = { _ in }
+    /// The files of those changes (relative to the worktree, folders left out): what is being written now.
+    var onFiles: (Environment, [String]) -> Void = { _, _ in }
     /// The ignored folders of an environment (relative, no trailing slash); nil while kunj is not
     /// found yet, asked again on the next `watch`.
     var ignoredDirectories: (Environment) async -> [String]? = { _ in nil }
@@ -57,7 +59,7 @@ final class WorktreeWatcher {
             let appeared = FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRenamed)
             let isDir = FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir)
             let events = (0..<min(count, list.count)).map { i in
-                (path: list[i], newFolder: flags[i] & appeared != 0 && flags[i] & isDir != 0)
+                (path: list[i], newFolder: flags[i] & appeared != 0 && flags[i] & isDir != 0, isFolder: flags[i] & isDir != 0)
             }
             watcher.received(events)
         }
@@ -111,20 +113,23 @@ final class WorktreeWatcher {
     }
 
     /// On the main queue (the stream's dispatch queue).
-    private func received(_ events: [(path: String, newFolder: Bool)]) {
+    private func received(_ events: [(path: String, newFolder: Bool, isFolder: Bool)]) {
         guard let env = environment else { return }
         var matters = false
         var relist = false
-        for (path, newFolder) in events {
+        var files: [String] = []
+        for (path, newFolder, isFolder) in events {
             guard let prefix = prefixes.first(where: { path.hasPrefix($0) || path + "/" == $0 }) else { continue }
             let relative = path.count >= prefix.count ? String(path.dropFirst(prefix.count)) : ""
             if relative.hasSuffix(".gitignore") { relist = true }
             guard worktreeEventMatters(relative, ignoredDirectories: ignored) else { continue }
             matters = true
+            if !isFolder, !relative.isEmpty { files.append(relative) }
             // a folder outside the known ignored ones may be a new `node_modules` or `dist`
             if newFolder { relist = true }
         }
         if relist { loadIgnored(env) }
         if matters { onChange(env) }
+        if !files.isEmpty { onFiles(env, files) }
     }
 }

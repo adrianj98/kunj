@@ -116,6 +116,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             self?.changesColumn.repoChanged(RepoChange(env: env))
             self?.filesColumn.repoChanged(RepoChange(env: env))
         }
+        // the files being written pulse in the Files column
+        worktreeWatcher.onFiles = { [weak self] env, paths in self?.filesColumn.filesEdited(env, paths) }
         worktreeWatcher.ignoredDirectories = { [weak self] env in
             guard let source = self?.filesColumn.source else { return nil }
             return await source.ignoredDirectories(env: env)

@@ -184,6 +184,37 @@ servers, the app searches the environment with `kunj search` for a line that dec
 it at the name. When several files declare it equally well, a menu lists them; declarations in the
 same language come first, and build output, dependencies and tests come last.
 
+### Managing files
+
+Right-click a row in the Files column to work on the folder itself:
+
+| Menu item | What it does |
+| --- | --- |
+| **Open** | Opens the file in an editor tab (a double-click or Return does the same) |
+| **Show Diff from origin/main** | Opens the Changes column on that file, compared with the branch's base. Greyed out for a file the branch did not change |
+| **New File…**, **New Folder…** | Creates it in the folder you clicked (next to a file you clicked, or at the top when you clicked empty space). A name like `a/b.ts` makes the folders on the way; a new file opens in a tab |
+| **Rename…** | Edits the name in place: Return renames, Esc cancels. F2 does the same for the selected row |
+| **Duplicate** | Makes `name copy.ts` beside it |
+| **Move to Trash** | Moves the selected rows to the Trash (⌘⌫). In a container the files are deleted for good, after a confirmation |
+| **Copy Path**, **Copy Relative Path** | The full path (`/workspace/…` in a container) or the path inside the branch |
+| **Show in Finder** | Selects the rows in a Finder window (worktrees only). On empty space it opens the worktree's folder |
+
+⌘-click or ⇧-click selects several rows; the menu, ⌘⌫ and a drag then act on all of them.
+
+Drag rows onto a folder to move them there, or onto the empty space below the list to move them to
+the top. Hold ⌥ while dropping to copy instead. From a worktree you can also drag rows out to Finder
+or another app, and drop files from Finder onto a folder to copy them in.
+
+Nothing is ever overwritten: when the name is taken, the app says so and leaves both files alone.
+These are plain file operations, so a rename shows up in git the way git sees it. The `.git` folder
+is never changed from here. An editor tab that is open on a file you rename or move keeps its old
+path: close it and open the file again.
+
+While a file is being written, by an agent or anything else, its name pulses in the Files column for
+a few seconds after the last write. A closed folder pulses when a file inside it is being written,
+so you can see where the work happens without opening everything. With **Reduce motion** turned on in
+macOS the name is underlined instead. This works in worktrees; a container's files are not watched.
+
 ### Language servers
 
 When a language server is installed for a file's language, editor tabs get real go to definition

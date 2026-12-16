@@ -1,5 +1,8 @@
 # Directory Update Log
 
+## 2026-12-15 (file operations and pulsing in the Files column)
+* `apps/workspace-app.md`: the Files column creates, renames, moves, duplicates and deletes files (row menu, keys, drag and drop), shows a file's diff from the base branch, reveals it in Finder, and pulses files being written.
+
 ## 2026-12-15 (menu bar app removed)
 * `apps/macos-app.md` deleted with `macos-app/`; release, testing, install, contract and registry pages name the workspace app as the only macOS app.
 

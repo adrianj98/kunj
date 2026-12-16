@@ -171,6 +171,35 @@ technical remarks (xterm.js, Electron, CSS variables) are superseded by the runt
   does not watch ignored folders (see below), so an open `node_modules` refreshes on the next reload. One app-wide setting (`showFiles`), remembered; closed it
   lists nothing. An × at the right of its bar closes it. `DirectoryLister` in Core,
   `FilesColumn` in the app (`FileLister`, git's view, is left for terminal links and the watcher).
+- **File operations in the Files column** (user, 2026-12-15): the row menu, keys and drags change
+  the folder through `FileOperations` in Core (`FileOperation`: `createFile`, `createFolder`, `move`,
+  `copy`, `delete`, `importItem`). A worktree uses `FileManager` (delete is the Trash); a running
+  container one `sh` script through `kunj ct exec` (`FileOperations.script`, paths passed as `./…`,
+  exit 3 source gone, 4 destination exists). Invariants: nothing is overwritten; a path that leaves
+  the root is refused (the item's folder is resolved with `realpath` and must stay inside, the last
+  component is not resolved so a symlink is renamed or deleted itself); `.git` at the root and
+  anything in it are refused (`checkedOperationPath`). These are not git operations, so the rule
+  that the app runs git read-only stands. Menu: Open, Show Diff from `<base>` (enabled for a file in
+  `changes`; `ChangesColumn.showDiff` sets the `vs base` scope and selects the file, the column is
+  opened when closed; the title takes the base name the Changes column learned, else `Base Branch`),
+  New File…, New Folder… (a sheet; `a/b` allowed, `fileNameProblem`), Rename… (a text field over the
+  row, F2; Return or a click elsewhere commits, Esc cancels; a listing that lands meanwhile is
+  redone afterwards), Duplicate (`duplicateName`), Move to Trash / Delete… (⌘⌫; a container asks
+  first), Copy Path, Copy Relative Path, Show in Finder (worktrees; the root on empty space). The
+  outline allows several selected rows; operations take `topLevelPaths` of them. Drag and drop: rows
+  carry their relative path as `ai.kunj.workspace.file-path` and, in a worktree, a file URL; a drop on
+  a folder, on a file (its folder) or on empty space (the root) moves (`moveDestination`), with ⌥
+  copies; file URLs from another app are copied into a worktree (`importItem`), never into a
+  container. After a move, open folders are kept under their new path (`remappedPath`). A failure is
+  a sheet. Not done: an open editor tab does not follow a renamed file; no undo.
+- **Files being written pulse** (user, 2026-12-15): `WorktreeWatcher.onFiles` gives the relative
+  paths of the file events that matter (folders left out); `RecentEdits` (Core) keeps each for 4 s
+  after its last event, ignores a batch of more than 200 files (a checkout) and knows the folders
+  holding one. `FilesColumn` runs a 20 fps timer only while there are any (stopped when the column
+  closes, the window is hidden or the environment changes) and gives the visible rows of those
+  files, and of closed folders holding one, a phase (period 1.1 s): the name is drawn in its change
+  colour (else `amber`) at 25–100% alpha. With Reduce Motion it is steady and underlined. Containers
+  have no file events, so nothing pulses there.
 - **Worktree file watch:** `kunj events` cannot see an edit inside a worktree (only its 10 s status
   poll, untracked files every minute), so the app watches the selected host worktree with one
   FSEvents stream (`WorktreeWatcher`, 0.3 s latency) and sends the Changes and Files columns the

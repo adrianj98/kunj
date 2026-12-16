@@ -39,6 +39,7 @@ page only says where each thing stands.
 
 | Work | Spec | Commits |
 | --- | --- | --- |
+| Workspace app Files column: file operations (row menu, ⌘⌫, F2, multi-select: new file/folder, rename in place, duplicate, trash/delete, copy path, Show in Finder, Show Diff from the base branch; drag to move, ⌥ to copy, drag out and drop in from Finder) through `FileOperations`, and files being written pulse (`RecentEdits`) | [workspace-ide.md](workspace-ide.md) | (this commit) |
 | Menu bar app (`macos-app/`, Kunj.app) removed, with its Organize Windows feature, `kunj install macos` and its CI and release jobs; the Workspace app is the macOS app | — | (this commit) |
 | Worktrees are identified by path, not branch: a checkout, a branch swap or a rebase (detached HEAD) keeps the row, tabs, agents, shells and saved conversations; a worktree on a branch another one's agent is named after starts its own | [tmux-sessions.md](tmux-sessions.md) | 04151d5 |
 | Workspace app sidebar: group by repository or not at all, sort by name or last used (list menu beside the search, View menu) | [workspace-ide.md](workspace-ide.md) | 04151d5 |

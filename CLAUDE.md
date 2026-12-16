@@ -572,7 +572,10 @@ reattach to kunj's tmux sessions), a Changes column and editor tabs. It runs `ku
 shows a cloud machine with no container row (`ContainerListJson.machines`) as a stopped container whose Start wakes it (`Environment.machine`),
 passes `--remote <the container's remote, or local>` on every `kunj ct` it runs for a container
 (`Environment.remoteArguments`; New session's "Run on" popup is `runOnChoices()` over the listing's `backends`),
-never imports kunj, never runs `docker`, and runs `git` only read-only with `GIT_OPTIONAL_LOCKS=0`. Its only
+never imports kunj, never runs `docker`, and runs `git` only read-only with `GIT_OPTIONAL_LOCKS=0`. Its Files
+column changes files (row menu, drag and drop) only through `FileOperations` in Core (`FileManager` in a worktree,
+deletes to the Trash; one `sh` script through `kunj ct exec` in a container): never overwrite, never leave the root,
+never touch `.git`, never a git command; files being written pulse there (`WorktreeWatcher.onFiles`, `RecentEdits`). Its only
 state is UI layout in `~/.kunj/<repo>/workspace.json`. Settings (⌘,) is drawn from `kunj config --schema --json`
 (`SettingsModel` in Core: rows with value, source and control; `Settings/SettingsWindow.swift`, `SettingRowView`,
 `AppSettingsPane`, `ContainerTokensView`) and writes with `config --set-json`/`--unset` in the global config or one

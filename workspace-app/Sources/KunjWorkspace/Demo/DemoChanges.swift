@@ -98,4 +98,7 @@ final class DemoFiles: FilesSource {
 
     func ignored(env: Environment) async throws -> Set<String> { [".env", "node_modules"] }
     func ignoredDirectories(env: Environment) async -> [String]? { [] }
+    func perform(_ operation: FileOperation, env: Environment) async throws {
+        throw FileOperationError.unsupported("The demo's files cannot be changed")
+    }
 }

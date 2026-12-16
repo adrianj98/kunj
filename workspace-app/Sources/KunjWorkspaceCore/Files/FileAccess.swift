@@ -106,7 +106,7 @@ public struct FileAccess: Sendable {
 }
 
 /// realpath(3): every symlink resolved, nil when the path does not exist
-private func realPath(_ path: String) -> String? {
+func realPath(_ path: String) -> String? {
     guard let p = realpath(path, nil) else { return nil }
     defer { free(p) }
     return String(cString: p)

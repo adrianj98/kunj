@@ -2,6 +2,23 @@
 
 Changes made with Claude, and why.
 
+## 2026-12-15 — Files column: file operations, diff from base, pulsing edits
+
+Why: you asked for the common file browser actions (rename, delete, create, move, drag), then Show in Finder,
+a diff from the default branch, and an animation on files being edited.
+- `workspace-app/Sources/KunjWorkspaceCore/Files/FileOperations.swift` (new): create, move, copy, delete and import
+  for a worktree (`FileManager`, deletes to the Trash) and a container (`sh` through `kunj ct exec`), plus the name
+  and path helpers. Never overwrites, refuses paths outside the root and `.git`.
+- `Views/FilesColumn.swift`: row menu, in-place rename, multi-select, ⌘⌫ and F2, drag and drop, Show in Finder,
+  Show Diff from the base branch; pulsing names for files being written.
+- `Views/ChangesColumn.swift`: `showDiff(env:path:)` and `baseName(for:)` for that menu item; wired in `AppDelegate`.
+- `Core/Files/RecentEdits.swift` (new) and `Model/WorktreeWatcher.swift` (`onFiles`): which files were written in
+  the last 4 s. Why a burst limit: a checkout touches hundreds of files and is not editing.
+- `FileAccess.swift`: `realPath` is shared inside Core.
+- Tests: `FileOperationsTests`, `RecentEditsTests`. Docs: workspace-ide spec, specs README, okf, docs-site, CLAUDE.md.
+- Not done: an open editor tab does not follow a renamed file; no undo. The menu, rename field, drag and pulse
+  were not tried by hand in the running app, only built and covered by the Core tests.
+
 ## 2026-12-15 — Menu bar app removed
 
 Why: you asked to remove it from the repo; the Workspace app is the macOS app now.
